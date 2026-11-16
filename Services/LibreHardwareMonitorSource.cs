@@ -113,7 +113,7 @@ namespace System_Monitor.Services
                         "read",
                         "failed",
                         elapsed: _timeProvider.GetUtcNow() - started,
-                        detail: DiagnosticDetail.Describe(ex));
+                        detail: DiagnosticDetail.Describe(ex, ex.HResult));
                 }
             }
 
@@ -349,7 +349,7 @@ namespace System_Monitor.Services
                     "initialize",
                     "failed",
                     elapsed: _timeProvider.GetUtcNow() - started,
-                    detail: DiagnosticDetail.Describe(ex));
+                    detail: DiagnosticDetail.Describe(ex, ex.HResult));
             }
 
             return IsAvailable;
@@ -377,14 +377,18 @@ namespace System_Monitor.Services
             {
                 failed = true;
 
-                // The device's name is not logged: a routine log describes
-                // the backend's behaviour, not the machine's inventory. The
-                // hardware type is enough to tell a CPU from a GPU.
+                // The device's name and its identifier are not logged: a
+                // routine log describes the backend's behaviour, not the
+                // machine's inventory. The hardware type is enough to tell
+                // a CPU from a GPU. The identifier is an enumeration index
+                // ("/gpu-nvidia/0"), not a machine-unique value, but the
+                // log's contract is that it carries no device identifiers
+                // at all, so it is kept out of the detail.
                 DiagnosticLog.Shared.Warning(
                     BackendName,
                     "update",
                     "failed",
-                    detail: $"type={hardware.HardwareType} {DiagnosticDetail.Describe(ex)}");
+                    detail: BuildUpdateFailureDetail(hardware.HardwareType, ex));
             }
 
             var identifier = hardware.Identifier?.ToString() ?? string.Empty;
@@ -405,6 +409,15 @@ namespace System_Monitor.Services
 
             return failed;
         }
+
+        /// <summary>
+        /// Builds the detail line for a failed hardware refresh. The
+        /// hardware type and the scrubbed exception description are the
+        /// only things recorded; the device's identifier is deliberately
+        /// excluded so the routine log carries no device identifiers.
+        /// </summary>
+        internal static string BuildUpdateFailureDetail(HardwareType hardwareType, Exception exception) =>
+            $"type={hardwareType} {DiagnosticDetail.Describe(exception, exception.HResult)}";
 
         private LhmDeviceDescriptor? Describe(IHardware hardware, bool refreshFailed)
         {

@@ -59,6 +59,38 @@ public class CpuTemperatureDiagnosticsTests
     }
 
     [Fact]
+    public void ANullSensorValueWithoutAnException_IsReportedAsNoUsableValue()
+    {
+        // A null value that arrives without an exception must not be read as
+        // an access denial: the sensor is enumerated, the value is missing,
+        // and the cause is simply unknown. The diagnosis says so rather than
+        // inventing a permission problem.
+        var device = new LhmDeviceDescriptor
+        {
+            DeviceId = "/intelcpu/0",
+            DisplayName = "Intel Core i7-10875H",
+            IsCpu = true,
+            Sensors = new List<LhmSensorDescriptor>
+            {
+                LhmFixtures.Temp("CPU Package", null),
+            },
+        };
+
+        var result = LhmSnapshotMapper.Project(new[] { device });
+
+        var trace = Assert.Single(result.Traces);
+        var metric = trace.Metrics.Single(m => m.Metric == LhmSensorSelection.CpuTemperatureMetric);
+
+        var diagnosis = LhmSensorDiagnosisPolicy.Diagnose(HealthyBackend(), trace, metric, null);
+
+        Assert.Equal(LhmSensorDiagnosis.SensorValuesUnavailable, diagnosis);
+        Assert.Contains(
+            "no usable value",
+            LhmSensorDiagnosisPolicy.Describe(diagnosis),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ThePreferredSensorUnreadableWithAValidFallback_UsesTheFallback()
     {
         // The preferred sensor is blocked but a later candidate reads, so

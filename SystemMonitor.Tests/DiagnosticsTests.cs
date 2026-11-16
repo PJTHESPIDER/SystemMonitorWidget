@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System_Monitor.Models;
 using System_Monitor.Services;
 using Xunit;
@@ -8,11 +9,60 @@ using Xunit;
 namespace SystemMonitor.Tests;
 
 /// <summary>
-/// Tests for the diagnostic log's rate limiting, the scrubbing of
-/// machine identifiers, and the explanations for unavailable sensors.
+/// The xUnit collection that owns the shared diagnostic-host state used by
+/// the opt-in tests. Tests that touch the static initialization flag, the
+/// reader seam, or the opt-in environment variable must run inside this
+/// collection so they cannot run in parallel with each other.
 /// </summary>
+[CollectionDefinition("DiagnosticHostState")]
+public class DiagnosticHostState { }
+
+[Collection("DiagnosticHostState")]
 public class DiagnosticsTests
 {
+    private string? _savedDiagnosticEnvValue;
+    private Func<string, string?>? _savedOptInFileReader;
+    private int _optInFileReaderInvocationCount;
+
+    private void SaveDiagnosticEnv()
+    {
+        _savedDiagnosticEnvValue = Environment.GetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable);
+    }
+
+    private void RestoreDiagnosticEnv()
+    {
+        Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, _savedDiagnosticEnvValue, EnvironmentVariableTarget.Process);
+    }
+
+    private void SetOptInFileReader(Func<string, string?> reader)
+    {
+        _savedOptInFileReader = DiagnosticHost.OptInFileReader;
+        DiagnosticHost.OptInFileReader = reader;
+        _optInFileReaderInvocationCount = 0;
+    }
+
+    private void RestoreOptInFileReader()
+    {
+        DiagnosticHost.OptInFileReader = _savedOptInFileReader ?? throw new InvalidOperationException("No previous opt-in file reader was recorded.");
+    }
+
+    private void InstallCountingOptInFileReader()
+    {
+        var inner = DiagnosticHost.OptInFileReader;
+        SetOptInFileReader(path =>
+        {
+            _optInFileReaderInvocationCount++;
+            return inner(path);
+        });
+    }
+
+    private void ResetOptInFileReaderInvocationCount()
+    {
+        _optInFileReaderInvocationCount = 0;
+    }
+
+    private int GetOptInFileReaderInvocationCount() => _optInFileReaderInvocationCount;
+
     // ------------------------------------------------------------------
     // Rate limiting
     // ------------------------------------------------------------------
@@ -218,6 +268,39 @@ public class DiagnosticsTests
         Assert.Equal(string.Empty, DiagnosticDetail.Describe(null));
     }
 
+    [Fact]
+    public void Describe_WithHResult_IncludesTheHResultAndTheExceptionType()
+    {
+        var described = DiagnosticDetail.Describe(
+            new InvalidOperationException("could not read C:\\secret\\path\\file.txt"),
+            unchecked((int)0x80070005));
+
+        // The failure detail now carries the HResult and the exception type,
+        // and the machine-identifying path text is scrubbed.
+        Assert.Contains("hresult=0x80070005", described);
+        Assert.Contains("InvalidOperationException", described);
+        Assert.DoesNotContain("secret", described);
+        Assert.Contains("<path>", described);
+    }
+
+    [Fact]
+    public void BuildUpdateFailureDetail_CarriesNoDeviceIdentifier()
+    {
+        // The routine log's contract is that it carries no device
+        // identifiers. The update-failure detail must therefore contain
+        // the hardware type and the scrubbed exception description, and
+        // nothing that identifies the device.
+        var detail = LibreHardwareMonitorSource.BuildUpdateFailureDetail(
+            LibreHardwareMonitor.Hardware.HardwareType.GpuNvidia,
+            new InvalidOperationException("could not read C:\\secret\\path\\file.txt"));
+
+        Assert.Contains("type=GpuNvidia", detail);
+        Assert.Contains("InvalidOperationException", detail);
+        Assert.DoesNotContain("id=", detail);
+        Assert.DoesNotContain("/gpu-nvidia/0", detail);
+        Assert.DoesNotContain("secret", detail);
+    }
+
     // ------------------------------------------------------------------
     // Sensor availability
     // ------------------------------------------------------------------
@@ -383,6 +466,639 @@ public class DiagnosticsTests
     }
 
     // ------------------------------------------------------------------
+    // The startup opt-in file
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void StartupOptIn_TrueFile_OptsIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+
+        try
+        {
+            File.WriteAllText(path, "{ \"Enabled\": true }");
+
+            var enabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out var optedIn);
+
+            Assert.True(enabled);
+            Assert.True(optedIn);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StartupOptIn_FalseFile_DoesNotOptIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+
+        try
+        {
+            File.WriteAllText(path, "{ \"Enabled\": false }");
+
+            var enabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out var optedIn);
+
+            Assert.False(enabled);
+            Assert.False(optedIn);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StartupOptIn_AbsentFile_DoesNotOptIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+
+        try
+        {
+            var enabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out var optedIn);
+
+            Assert.False(enabled);
+            Assert.False(optedIn);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StartupOptIn_MalformedFile_DoesNotOptIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+
+        try
+        {
+            File.WriteAllText(path, "{ this is not json ");
+
+            var enabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out var optedIn);
+
+            Assert.False(enabled);
+            Assert.False(optedIn);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StartupOptIn_MissingEnabledProperty_DoesNotOptIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+
+        try
+        {
+            File.WriteAllText(path, "{ }");
+
+            var enabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out var optedIn);
+
+            Assert.False(enabled);
+            Assert.False(optedIn);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StartupOptIn_NonBooleanEnabledValue_DoesNotOptIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+
+        try
+        {
+            File.WriteAllText(path, "{ \"Enabled\": \"yes\" }");
+
+            var enabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out var optedIn);
+
+            Assert.False(enabled);
+            Assert.False(optedIn);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StartupOptIn_WhenTheFileReadFails_DoesNotOptIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        File.WriteAllText(path, "{ \"Enabled\": true }");
+
+        SetOptInFileReader(_ => throw new IOException("simulated read failure"));
+        try
+        {
+            var enabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out var optedIn);
+
+            Assert.False(enabled);
+            Assert.False(optedIn);
+        }
+        finally
+        {
+            RestoreOptInFileReader();
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StartupOptIn_WhenTheFileReadIsUnauthorized_DoesNotOptIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        File.WriteAllText(path, "{ \"Enabled\": true }");
+
+        SetOptInFileReader(_ => throw new UnauthorizedAccessException("simulated access failure"));
+        try
+        {
+            var enabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out var optedIn);
+
+            Assert.False(enabled);
+            Assert.False(optedIn);
+        }
+        finally
+        {
+            RestoreOptInFileReader();
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheCombinedOptIn_IsOnWhenTheEnvironmentOptsInEvenWhenTheFileReadFails()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        File.WriteAllText(path, "{ \"Enabled\": true }");
+
+        SetOptInFileReader(_ => throw new IOException("simulated read failure"));
+        SaveDiagnosticEnv();
+        try
+        {
+            var fileOptInEnabled = false;
+            var fileEnabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out fileOptInEnabled);
+
+            Assert.False(fileOptInEnabled);
+            Assert.False(fileEnabled);
+
+            Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "1", EnvironmentVariableTarget.Process);
+            try
+            {
+                Assert.True(DiagnosticHost.ShouldEnableRoutineLog(fileOptInEnabled, "1"));
+            }
+            finally
+            {
+                RestoreDiagnosticEnv();
+            }
+        }
+        finally
+        {
+            RestoreOptInFileReader();
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheCombinedOptIn_IsOnWhenTheEnvironmentOptsInEvenWhenTheFileReadIsUnauthorized()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        File.WriteAllText(path, "{ \"Enabled\": true }");
+
+        SetOptInFileReader(_ => throw new UnauthorizedAccessException("simulated access failure"));
+        SaveDiagnosticEnv();
+        try
+        {
+            var fileOptInEnabled = false;
+            var fileEnabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out fileOptInEnabled);
+
+            Assert.False(fileOptInEnabled);
+            Assert.False(fileEnabled);
+
+            Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "yes", EnvironmentVariableTarget.Process);
+            try
+            {
+                Assert.True(DiagnosticHost.ShouldEnableRoutineLog(fileOptInEnabled, "yes"));
+            }
+            finally
+            {
+                RestoreDiagnosticEnv();
+            }
+        }
+        finally
+        {
+            RestoreOptInFileReader();
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Initialization_WhenInitiallyDisabled_RemainsDisabled_AfterInputsBecomeEnabled()
+    {
+        var savedInitialized = GetInitializedState();
+        SetInitializedState(false);
+        SaveDiagnosticEnv();
+
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-init-disabled-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var optInPath = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        var logPath = Path.Combine(directory, "systemmonitor.log");
+        var log = new DiagnosticLog { MinimumLevel = DiagnosticLevel.Debug };
+        var sink = new InMemoryDiagnosticSink();
+        log.AddSink(sink);
+        InstallCountingOptInFileReader();
+
+        Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, null, EnvironmentVariableTarget.Process);
+        try
+        {
+            // First initialization: not opted in, so the routine log stays off.
+            Assert.False(DiagnosticHost.TryStartRoutineLog(path: optInPath, log: log, logPath: logPath));
+            Assert.False(log.Enabled);
+            Assert.Empty(sink.Events);
+            var readsAfterFirstDisable = _optInFileReaderInvocationCount;
+
+            // The inputs now opt in; a second initialization must retain the
+            // first decision rather than re-reading the opt-in state.
+            Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "1", EnvironmentVariableTarget.Process);
+            try
+            {
+                Assert.False(DiagnosticHost.TryStartRoutineLog(path: optInPath, log: log, logPath: logPath));
+                Assert.False(log.Enabled);
+                Assert.Empty(sink.Events);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, null, EnvironmentVariableTarget.Process);
+            }
+
+            // The second initialization must not have re-read the opt-in file.
+            Assert.Equal(readsAfterFirstDisable, _optInFileReaderInvocationCount);
+        }
+        finally
+        {
+            RestoreDiagnosticEnv();
+            RestoreOptInFileReader();
+            SetInitializedState(savedInitialized);
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Initialization_WhenInitiallyEnabled_RemainsEnabled_AfterInputsBecomeDisabled()
+    {
+        var savedInitialized = GetInitializedState();
+        SetInitializedState(false);
+        SaveDiagnosticEnv();
+
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-init-enabled-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var optInPath = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        var logPath = Path.Combine(directory, "systemmonitor.log");
+        var log = new DiagnosticLog { MinimumLevel = DiagnosticLevel.Debug };
+        var sink = new InMemoryDiagnosticSink();
+        log.AddSink(sink);
+        InstallCountingOptInFileReader();
+
+        Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "1", EnvironmentVariableTarget.Process);
+        try
+        {
+            // First initialization: opted in through the environment, so the
+            // routine log starts. Use a local log so the shared process log is
+            // not mutated for the rest of the suite.
+            Assert.True(DiagnosticHost.TryStartRoutineLog(path: optInPath, log: log, logPath: logPath));
+            Assert.True(log.Enabled);
+            Assert.NotEmpty(sink.Events);
+
+            // The inputs now opt out; a second initialization must retain the
+            // first decision rather than re-reading the opt-in state.
+            Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, null, EnvironmentVariableTarget.Process);
+            try
+            {
+                Assert.True(DiagnosticHost.TryStartRoutineLog(path: optInPath, log: log, logPath: logPath));
+                Assert.True(log.Enabled);
+                Assert.NotEmpty(sink.Events);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, null, EnvironmentVariableTarget.Process);
+            }
+        }
+        finally
+        {
+            RestoreDiagnosticEnv();
+            RestoreOptInFileReader();
+            SetInitializedState(savedInitialized);
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Initialization_FileDisabledThenEnabled_RetainsDisabledDecision()
+    {
+        var savedInitialized = GetInitializedState();
+        SetInitializedState(false);
+        SaveDiagnosticEnv();
+
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-init-file-dis-then-en-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var optInPath = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        var logPath = Path.Combine(directory, "systemmonitor.log");
+        var log = new DiagnosticLog { MinimumLevel = DiagnosticLevel.Debug };
+        var sink = new InMemoryDiagnosticSink();
+        log.AddSink(sink);
+        InstallCountingOptInFileReader();
+
+        // File initially disabled, env unset.
+        File.WriteAllText(optInPath, "{ \"Enabled\": false }");
+        Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, null, EnvironmentVariableTarget.Process);
+        try
+        {
+            // First initialization: file says false, env unset -> disabled.
+            Assert.False(DiagnosticHost.TryStartRoutineLog(path: optInPath, log: log, logPath: logPath));
+            Assert.False(log.Enabled);
+            Assert.Empty(sink.Events);
+            var readsAfterFirst = _optInFileReaderInvocationCount;
+
+            // Rewrite file to enabled; second initialization must retain disabled decision.
+            File.WriteAllText(optInPath, "{ \"Enabled\": true }");
+            try
+            {
+                Assert.False(DiagnosticHost.TryStartRoutineLog(path: optInPath, log: log, logPath: logPath));
+                Assert.False(log.Enabled);
+                Assert.Empty(sink.Events);
+            }
+            finally
+            {
+                // No env change to restore.
+            }
+
+            // Second init must not have re-read the file.
+            Assert.Equal(readsAfterFirst, _optInFileReaderInvocationCount);
+        }
+        finally
+        {
+            RestoreDiagnosticEnv();
+            RestoreOptInFileReader();
+            SetInitializedState(savedInitialized);
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Initialization_FileEnabledThenDisabled_RetainsEnabledDecision()
+    {
+        var savedInitialized = GetInitializedState();
+        SetInitializedState(false);
+        SaveDiagnosticEnv();
+
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-init-file-en-then-dis-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var optInPath = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        var logPath = Path.Combine(directory, "systemmonitor.log");
+        var log = new DiagnosticLog { MinimumLevel = DiagnosticLevel.Debug };
+        var sink = new InMemoryDiagnosticSink();
+        log.AddSink(sink);
+        InstallCountingOptInFileReader();
+
+        // File initially enabled, env unset.
+        File.WriteAllText(optInPath, "{ \"Enabled\": true }");
+        Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, null, EnvironmentVariableTarget.Process);
+        try
+        {
+            // First initialization: file says true, env unset -> enabled.
+            Assert.True(DiagnosticHost.TryStartRoutineLog(path: optInPath, log: log, logPath: logPath));
+            Assert.True(log.Enabled);
+            Assert.NotEmpty(sink.Events);
+            var readsAfterFirst = _optInFileReaderInvocationCount;
+
+            // Rewrite file to disabled; second initialization must retain enabled decision.
+            File.WriteAllText(optInPath, "{ \"Enabled\": false }");
+            try
+            {
+                Assert.True(DiagnosticHost.TryStartRoutineLog(path: optInPath, log: log, logPath: logPath));
+                Assert.True(log.Enabled);
+                Assert.NotEmpty(sink.Events);
+            }
+            finally
+            {
+                // No env change to restore.
+            }
+
+            // Second init must not have re-read the file.
+            Assert.Equal(readsAfterFirst, _optInFileReaderInvocationCount);
+        }
+        finally
+        {
+            RestoreDiagnosticEnv();
+            RestoreOptInFileReader();
+            SetInitializedState(savedInitialized);
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static void ResetDiagnosticHostInitializationState()
+    {
+        // Test-only reset of the private read-once flag so each initialization
+        // scenario starts from a fresh provider-process state. This is test
+        // setup, not a production reset hook.
+        var field = typeof(DiagnosticHost).GetField(
+            "_initialized",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        field!.SetValue(null, false);
+    }
+
+    private static bool GetInitializedState()
+    {
+        var field = typeof(DiagnosticHost).GetField(
+            "_initialized",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        return (bool)field!.GetValue(null)!;
+    }
+
+    private static void SetInitializedState(bool value)
+    {
+        var field = typeof(DiagnosticHost).GetField(
+            "_initialized",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        field!.SetValue(null, value);
+    }
+
+
+    [Fact]
+    public void EnvironmentOptIn_AcceptsTheTruthySpellings()
+    {
+        SaveDiagnosticEnv();
+        Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "1", EnvironmentVariableTarget.Process);
+        try
+        {
+            Assert.True(DiagnosticHost.IsEnvironmentOptedIn("1"));
+            Assert.True(DiagnosticHost.IsEnvironmentOptedIn("true"));
+            Assert.True(DiagnosticHost.IsEnvironmentOptedIn("on"));
+            Assert.True(DiagnosticHost.IsEnvironmentOptedIn("yes"));
+        }
+        finally
+        {
+            RestoreDiagnosticEnv();
+        }
+    }
+
+    [Fact]
+    public void EnvironmentOptIn_RejectsTheFalsySpellings()
+    {
+        SaveDiagnosticEnv();
+        Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "0", EnvironmentVariableTarget.Process);
+        try
+        {
+            Assert.False(DiagnosticHost.IsEnvironmentOptedIn("0"));
+            Assert.False(DiagnosticHost.IsEnvironmentOptedIn("false"));
+            Assert.False(DiagnosticHost.IsEnvironmentOptedIn("off"));
+            Assert.False(DiagnosticHost.IsEnvironmentOptedIn("no"));
+        }
+        finally
+        {
+            RestoreDiagnosticEnv();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Combined environment / file opt-in
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void TheCombinedOptIn_IsOffWhenNeitherFileNorEnvironmentOptIn()
+    {
+        Assert.False(DiagnosticHost.ShouldEnableRoutineLog(fileOptInEnabled: false, environmentOptInValue: null));
+    }
+
+    [Fact]
+    public void TheCombinedOptIn_IsOnWhenTheFileOptsIn()
+    {
+        Assert.True(DiagnosticHost.ShouldEnableRoutineLog(fileOptInEnabled: true, environmentOptInValue: null));
+    }
+
+    [Fact]
+    public void TheCombinedOptIn_IsOnWhenTheEnvironmentOptsIn()
+    {
+        SaveDiagnosticEnv();
+        Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "1", EnvironmentVariableTarget.Process);
+        try
+        {
+            Assert.True(DiagnosticHost.ShouldEnableRoutineLog(fileOptInEnabled: false, environmentOptInValue: "1"));
+        }
+        finally
+        {
+            RestoreDiagnosticEnv();
+        }
+    }
+
+    [Fact]
+    public void TheCombinedOptIn_IsOnWhenBothFileAndEnvironmentOptIn()
+    {
+        Assert.True(DiagnosticHost.ShouldEnableRoutineLog(fileOptInEnabled: true, environmentOptInValue: "1"));
+    }
+
+    [Fact]
+    public void TheCombinedOptIn_IsOnWhenTheEnvironmentOptsInEvenWithAnAbsentFile()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+
+        try
+        {
+            var fileOptInEnabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out _);
+
+            SaveDiagnosticEnv();
+            Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "true", EnvironmentVariableTarget.Process);
+            try
+            {
+                Assert.True(DiagnosticHost.ShouldEnableRoutineLog(fileOptInEnabled, "true"));
+            }
+            finally
+            {
+                RestoreDiagnosticEnv();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheCombinedOptIn_IsOnWhenTheEnvironmentOptsInEvenWithAMalformedFile()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-diag-startup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "systemmonitor-startup-diagnostics.json");
+        File.WriteAllText(path, "{ this is not json ");
+
+        try
+        {
+            var fileOptInEnabled = DiagnosticHost.TryReadStartupOptInEnabled(path, out _);
+
+            Assert.False(fileOptInEnabled);
+
+            SaveDiagnosticEnv();
+            Environment.SetEnvironmentVariable(DiagnosticHost.OptInEnvironmentVariable, "1", EnvironmentVariableTarget.Process);
+            try
+            {
+                Assert.True(DiagnosticHost.ShouldEnableRoutineLog(fileOptInEnabled, "1"));
+            }
+            finally
+            {
+                RestoreDiagnosticEnv();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    // ------------------------------------------------------------------
     // The opt-in switch
     // ------------------------------------------------------------------
 
@@ -423,6 +1139,23 @@ public class DiagnosticsTests
         Assert.DoesNotContain("someone", e.Detail);
         Assert.DoesNotContain("Users", e.Detail);
         Assert.Contains("systemmonitor.log", e.Detail);
+    }
+
+    [Fact]
+    public void TheLogStartLine_IncludesBuildProcessCorrelation()
+    {
+        var sink = new InMemoryDiagnosticSink();
+        var log = new DiagnosticLog();
+        log.AddSink(sink);
+
+        DiagnosticHost.WriteLogStartLine(log, "systemmonitor.log");
+
+        var e = Assert.Single(sink.Events);
+        Assert.Contains("systemmonitor.log", e.Detail);
+        Assert.Contains("build=", e.Detail);
+        Assert.Contains("pid=", e.Detail);
+        Assert.Contains("arch=", e.Detail);
+        Assert.Contains("utc_start=", e.Detail);
     }
 
     [Fact]

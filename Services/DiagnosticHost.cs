@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using System_Monitor.Models;
 
 namespace System_Monitor.Services
@@ -31,6 +32,17 @@ namespace System_Monitor.Services
     /// </description></item>
     /// </list>
     ///
+    /// <para><b>Startup opt-in file</b></para>
+    ///
+    /// <para>
+    /// A per-user opt-in file may turn the routine log on. It is read once,
+    /// during <see cref="Initialize"/>, before diagnostic logging is
+    /// configured, and the resulting decision applies for the lifetime of
+    /// this provider process. An absent, disabled, malformed or unreadable
+    /// file contributes false; it does not override an enabling environment
+    /// opt-in.
+    /// </para>
+    ///
     /// <para><b>Where the log goes</b></para>
     ///
     /// <para>
@@ -61,6 +73,15 @@ namespace System_Monitor.Services
         /// </summary>
         public const string DefaultInventoryFileName = "systemmonitor-inventory.txt";
 
+        /// <summary>
+        /// The name of the file that can opt in to the routine log at
+        /// startup. The file is read once, during
+        /// <see cref="Initialize"/>, before diagnostic logging is
+        /// configured; the decision then applies for the lifetime of the
+        /// provider process.
+        /// </summary>
+        public const string StartupOptInFileName = "systemmonitor-startup-diagnostics.json";
+
         private static readonly object InitLock = new();
         private static bool _initialized;
 
@@ -86,6 +107,14 @@ namespace System_Monitor.Services
             DefaultInventoryFileName);
 
         /// <summary>
+        /// The path of the startup opt-in file inside the diagnostics
+        /// folder.
+        /// </summary>
+        public static string StartupOptInPath => Path.Combine(
+            DefaultDiagnosticsDirectory,
+            StartupOptInFileName);
+
+        /// <summary>
         /// The directory the diagnostics are written to.
         /// </summary>
         public static string DefaultDiagnosticsDirectory => Path.Combine(
@@ -97,7 +126,18 @@ namespace System_Monitor.Services
         /// </summary>
         public static bool IsOptedIn()
         {
-            var value = Environment.GetEnvironmentVariable(OptInEnvironmentVariable);
+            return IsEnvironmentOptedIn(Environment.GetEnvironmentVariable(OptInEnvironmentVariable));
+        }
+
+        /// <summary>
+        /// True when the given environment value opts in to the routine
+        /// log. The accepted truthy spellings are <c>1</c>, <c>true</c>,
+        /// <c>on</c> and <c>yes</c>.
+        /// </summary>
+        /// <param name="value">The environment variable value, or null.</param>
+        /// <returns>True when the environment opts in.</returns>
+        internal static bool IsEnvironmentOptedIn(string? value)
+        {
             if (string.IsNullOrWhiteSpace(value))
                 return false;
 
@@ -109,6 +149,80 @@ namespace System_Monitor.Services
         }
 
         /// <summary>
+        /// The file read behind <see cref="TryReadStartupOptInEnabled"/>, as
+        /// an internal seam so tests can exercise the exception boundary
+        /// deterministically. Production reads the real file system; tests
+        /// substitute a stub.
+        /// </summary>
+        internal static Func<string, string?> OptInFileReader = path =>
+            string.IsNullOrWhiteSpace(path) || !File.Exists(path)
+                ? null
+                : File.ReadAllText(path);
+
+        /// <summary>
+        /// Reads the startup opt-in file and reports whether it opted in.
+        ///
+        /// <para>
+        /// The read itself is fail-safe: an absent file, a malformed file, or
+        /// a file that cannot be read or parsed contributes false. The result
+        /// means "the file opted in", not merely "the file was read"; the
+        /// caller combines it with the environment opt-in.
+        /// </para>
+        /// </summary>
+        /// <param name="path">The opt-in file path, or null for the default.</param>
+        /// <param name="enabled">True when the opt-in file opted in.</param>
+        /// <returns>True when the opt-in file opted in; false otherwise.</returns>
+        public static bool TryReadStartupOptInEnabled(string? path, out bool enabled)
+        {
+            enabled = false;
+
+            var optInPath = path ?? StartupOptInPath;
+
+            if (!File.Exists(optInPath))
+                return false;
+
+            try
+            {
+                var json = OptInFileReader(optInPath);
+                using var document = JsonDocument.Parse(json ?? string.Empty);
+                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                    return false;
+
+                if (!document.RootElement.TryGetProperty("Enabled", out var enabledToken)
+                    || enabledToken.ValueKind != JsonValueKind.True)
+                {
+                    return false;
+                }
+
+                enabled = true;
+                return true;
+            }
+            catch
+            {
+                // A malformed or unreadable file contributes false. The
+                // opt-in is opt-in: an unreadable file does not opt in.
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Combines the startup opt-in file decision with the environment
+        /// opt-in into the effective decision for the routine log.
+        ///
+        /// <para>
+        /// The routine log is on when the user opted in through the startup
+        /// file or through the environment. A file that did not opt in never
+        /// overrides an enabling environment opt-in, and the environment
+        /// never overrides a file that did opt in.
+        /// </para>
+        /// </summary>
+        /// <param name="fileOptInEnabled">Whether the opt-in file opted in.</param>
+        /// <param name="environmentOptInValue">The environment opt-in value, or null.</param>
+        /// <returns>True when the routine log should be enabled.</returns>
+        internal static bool ShouldEnableRoutineLog(bool fileOptInEnabled, string? environmentOptInValue)
+            => fileOptInEnabled || IsEnvironmentOptedIn(environmentOptInValue);
+
+        /// <summary>
         /// Starts the routine log when the user has opted in.
         ///
         /// <para>
@@ -116,6 +230,11 @@ namespace System_Monitor.Services
         /// the first time, so the log does not receive every event twice.
         /// </para>
         /// </summary>
+        /// <remarks>
+        /// The startup opt-in file is read once, during the first call, and
+        /// before the log is configured; the effective decision is retained
+        /// for the lifetime of this provider process.
+        /// </remarks>
         /// <param name="log">The log to configure, or null for the shared one.</param>
         /// <param name="logPath">The log file path, or null for the default.</param>
         /// <returns>
@@ -123,6 +242,31 @@ namespace System_Monitor.Services
         /// not opted in.
         /// </returns>
         public static bool Initialize(DiagnosticLog? log = null, string? logPath = null)
+            => TryStartRoutineLog(log: log, logPath: logPath);
+
+        /// <summary>
+        /// Evaluates the startup opt-in file, combines it with the
+        /// environment opt-in, and starts the routine log when opted in.
+        ///
+        /// <para>
+        /// The file decision is read once, during the first call, before the
+        /// log is configured, and retained for the lifetime of this provider
+        /// process.
+        /// </para>
+        ///
+        /// <para>
+        /// An absent, disabled, malformed or unreadable file contributes
+        /// false; it never overrides an enabling environment opt-in.
+        /// </para>
+        /// </summary>
+        /// <param name="path">The opt-in file path, or null for the default.</param>
+        /// <param name="log">The log to configure, or null for the shared one.</param>
+        /// <param name="logPath">The log file path, or null for the default.</param>
+        /// <returns>True when the routine log is now enabled, false when the user has not opted in.</returns>
+        public static bool TryStartRoutineLog(
+            string? path = null,
+            DiagnosticLog? log = null,
+            string? logPath = null)
         {
             var target = log ?? DiagnosticLog.Shared;
 
@@ -133,7 +277,11 @@ namespace System_Monitor.Services
 
                 _initialized = true;
 
-                if (!IsOptedIn())
+                var fileOptInEnabled = false;
+                TryReadStartupOptInEnabled(path, out fileOptInEnabled);
+                var optedIn = ShouldEnableRoutineLog(fileOptInEnabled, Environment.GetEnvironmentVariable(OptInEnvironmentVariable));
+
+                if (!optedIn)
                 {
                     // Not opted in: nothing is recorded, and nothing is
                     // written to disk.
@@ -141,8 +289,8 @@ namespace System_Monitor.Services
                     return false;
                 }
 
-                var path = logPath ?? DefaultLogPath;
-                target.AddSink(new FileDiagnosticSink(path));
+                var effectiveLogPath = logPath ?? DefaultLogPath;
+                target.AddSink(new FileDiagnosticSink(effectiveLogPath));
                 target.Enabled = true;
 
                 // Opting in means wanting the whole picture, not just the
@@ -152,7 +300,7 @@ namespace System_Monitor.Services
                 // tell "nothing failed" from "nothing ran".
                 target.MinimumLevel = DiagnosticLevel.Debug;
 
-                WriteLogStartLine(target, path);
+                WriteLogStartLine(target, effectiveLogPath);
 
                 return true;
             }
@@ -169,12 +317,23 @@ namespace System_Monitor.Services
         /// </summary>
         /// <param name="log">The log to write to.</param>
         /// <param name="path">The full path of the log file.</param>
-        public static void WriteLogStartLine(DiagnosticLog log, string path) =>
+        public static void WriteLogStartLine(DiagnosticLog log, string path)
+        {
+            // Minimal build/process correlation header for the opt-in
+            // routine log. The assembly version is informational only: it
+            // does not by itself identify a commit, so callers must not
+            // treat it as one.
+            var assemblyVersion = typeof(DiagnosticHost).Assembly.GetName().Version?.ToString() ?? "unknown";
+            var processId = Environment.ProcessId;
+            var processArchitecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString();
+            var utcStart = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + "Z";
+
             log.Info(
                 "diagnostics",
                 "log-start",
                 "ok",
-                detail: $"routine log enabled, writing to {Path.GetFileName(path)}");
+                detail: $"routine log enabled, writing to {Path.GetFileName(path)}; build={assemblyVersion}; pid={processId}; arch={processArchitecture}; utc_start={utcStart}");
+        }
 
         /// <summary>
         /// Looks for the inventory-export switch in the command line.

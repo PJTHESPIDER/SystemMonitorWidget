@@ -533,6 +533,25 @@ namespace System_Monitor.Services
         }
 
         /// <summary>
+        /// Describes an exception for the log, including its HResult, as a
+        /// single bounded line. The HResult is what makes a failure actionable
+        /// across process boundaries; the type and scrubbed message keep the
+        /// line short and free of machine identifiers.
+        /// </summary>
+        /// <param name="exception">The exception, or null.</param>
+        /// <param name="hresult">The exception's HResult.</param>
+        public static string Describe(Exception? exception, int hresult)
+        {
+            var description = Describe(exception);
+            var prefix = $"hresult=0x{hresult:X8}";
+
+            if (string.IsNullOrWhiteSpace(description))
+                return prefix;
+
+            return $"{prefix} {description}";
+        }
+
+        /// <summary>
         /// Removes machine-specific text from a free-form string.
         ///
         /// <para>
