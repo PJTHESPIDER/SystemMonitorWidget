@@ -34,6 +34,18 @@
     trusted root certificate if available, otherwise create a new
     self-signed certificate.
 
+.PARAMETER PfxExportPath
+    Optional. Full path to the PFX file to export for signing. When omitted,
+    the PFX is exported to "$OutputFolder\testcert.pfx" inside the candidate
+    output directory (existing behavior). When provided:
+      - The parent directory must already exist; the script does not create
+        it and does not alter ACLs.
+      - The file must not already exist; the script refuses to overwrite.
+      - The path must not reside under publish-temp, package-root, or the
+        candidate OutputFolder, because those directories are deleted and
+        recreated each run.
+    Validation occurs before any destructive directory cleanup.
+
 .EXAMPLE
     $env:SYSTEMMONITOR_CERT_PASSWORD = '...'
     ./build/Create-TestMsix.ps1 -Runtime win-x64
@@ -41,6 +53,10 @@
 .EXAMPLE
     $env:SYSTEMMONITOR_CERT_PASSWORD = '...'
     ./build/Create-TestMsix.ps1 -Runtime win-x64 -CertificateThumbprint 'C78FF8061C1C124809996A6CFF2996B7DEF7E24F'
+
+.EXAMPLE
+    $env:SYSTEMMONITOR_CERT_PASSWORD = '...'
+    ./build/Create-TestMsix.ps1 -Runtime win-x64 -CertificateThumbprint 'C78FF8061C1C124809996A6CFF2996B7DEF7E24F' -PfxExportPath 'E:\certs\pfx-export\SystemMonitor.pfx'
 #>
 [CmdletBinding()]
 param(
@@ -53,12 +69,17 @@ param(
     [string] $IdentityName = "com.test.systemmonitor",
     [string] $Runtime = "win-x64",
     [SecureString] $CertPassword,
-    [string] $CertificateThumbprint
+    [string] $CertificateThumbprint,
+    [string] $PfxExportPath
 )
 
 $ErrorActionPreference = 'Stop'
 
 function Fail([string]$msg) { Write-Error $msg; exit 1 }
+
+# Shared, side-effect-free helpers (PfxExportPath validation lives here so it
+# can be tested without running the packaging pipeline).
+. "$PSScriptRoot\Shared-PackagingHelpers.ps1"
 
 # ---------------------------------------------------------------------------
 # Certificate validation (must run BEFORE any destructive cleanup).
@@ -111,6 +132,31 @@ if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
     }
 
     Write-Host "Certificate validated: $normalizedThumbprint (Subject: $certSubject, NotAfter: $($selectedCert.NotAfter))"
+}
+
+# ---------------------------------------------------------------------------
+# PfxExportPath validation (must run BEFORE any destructive cleanup).
+# If -PfxExportPath is supplied, validate it up front.
+# ---------------------------------------------------------------------------
+
+$resolvedPfxPath = $null
+
+if (-not [string]::IsNullOrWhiteSpace($PfxExportPath)) {
+    Write-Host "Validating PfxExportPath: $PfxExportPath"
+}
+
+# Validation lives in the shared helper so it can be tested without running
+# the packaging pipeline. It runs BEFORE any destructive cleanup.
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+try {
+    $resolvedPfxPath = Resolve-PfxExportPath -PfxExportPath $PfxExportPath -ScriptDir $scriptDir -OutputFolder $OutputFolder
+}
+catch {
+    Fail $_.Exception.Message
+}
+
+if (-not [string]::IsNullOrWhiteSpace($PfxExportPath)) {
+    Write-Host "PfxExportPath validated: $resolvedPfxPath"
 }
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -289,7 +335,6 @@ Write-Host "Manifest identity: $IdentityName / CN=$PublisherCN / $processorArchi
 # set.
 # ---------------------------------------------------------------------------
 
-$pfxPath = Join-Path $msixOutDir "testcert.pfx"
 $publisherString = "CN=$PublisherCN"
 
 $cert = $null
@@ -324,7 +369,7 @@ else {
     $securePwd = ConvertTo-SecureString -String $env:SYSTEMMONITOR_CERT_PASSWORD -Force -AsPlainText
 }
 
-Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $securePwd | Out-Null
+Export-PfxCertificate -Cert $cert -FilePath $resolvedPfxPath -Password $securePwd | Out-Null
 
 # The password is needed in plain text for signtool's /p switch. Keep it
 # in a variable that is cleared as soon as the signing is done.
@@ -356,7 +401,7 @@ Write-Host "Packing $msixPath ..."
 if ($LASTEXITCODE -ne 0) { Fail "makeappx failed." }
 
 try {
-    & "$signtool" sign /fd SHA256 /f $pfxPath /p $plainPassword /tr http://timestamp.digicert.com /td SHA256 $msixPath
+    & "$signtool" sign /fd SHA256 /f $resolvedPfxPath /p $plainPassword /tr http://timestamp.digicert.com /td SHA256 $msixPath
     if ($LASTEXITCODE -ne 0) { Fail "signtool failed." }
 }
 finally {
@@ -365,7 +410,7 @@ finally {
 }
 
 Write-Host "MSIX created: $msixPath"
-Write-Host "PFX created:  $pfxPath"
+Write-Host "PFX created:  $resolvedPfxPath"
 Write-Host ""
 Write-Host "The PFX contains a private key. It is not committed to the repository."
 Write-Host "Install the public certificate with build/install-cert.ps1 before installing the package."
