@@ -246,7 +246,7 @@ foreach ($dir in @($publishDir, $packageRoot, $msixOutDir)) {
 # ---------------------------------------------------------------------------
 
 Write-Host "Publishing $Runtime to $publishDir ..."
-dotnet publish $projectPath -c Release -r $Runtime -o $publishDir /p:SelfContained=false
+dotnet publish $projectPath -c Release -r $Runtime -o $publishDir /p:SelfContained=true
 if ($LASTEXITCODE -ne 0) { Fail "dotnet publish failed." }
 
 Copy-Item -Force -Recurse "$publishDir\*" $packageRoot
