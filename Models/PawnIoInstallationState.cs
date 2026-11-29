@@ -26,13 +26,25 @@ namespace System_Monitor.Models
         /// </summary>
         Installed,
 
-        /// <summary>WMI/service/registry query threw an exception.</summary>
-        CheckFailed,
+        /// <summary>
+        /// PawnIO installation metadata is present, but the service or driver
+        /// could not be confirmed as operational (not running, not loaded, or
+        /// access was denied). This is distinct from <see cref="NotInstalled"/>:
+        /// the dependency exists, so setup must not reinstall or downgrade it.
+        /// </summary>
+        InstalledButInaccessible,
 
         /// <summary>
         /// OS/architecture not supported (e.g., ARM64 without driver support).
         /// </summary>
         Unsupported,
+
+        /// <summary>
+        /// The installation state could not be determined (registry/WMI query
+        /// threw an exception). This is the "unknown" state: it is neither
+        /// proof of absence nor proof of presence.
+        /// </summary>
+        CheckFailed,
     }
 
     /// <summary>

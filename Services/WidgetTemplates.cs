@@ -1072,18 +1072,6 @@ namespace System_Monitor.Services
                   "data": { "action": "setupCpuTemperature" }
                 }
               ]
-            },
-            {
-              "type": "ActionSet",
-              "spacing": "Small",
-              "$when": "${cpuTempSetupNotEnabled}",
-              "actions": [
-                {
-                  "type": "Action.Submit",
-                  "title": "Set up CPU temperature...",
-                  "data": { "action": "setupCpuTemperature" }
-                }
-              ]
             }
           ]
         }

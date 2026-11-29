@@ -89,6 +89,12 @@ namespace SystemMonitor.Tests
             {
                 Assert.False(string.IsNullOrWhiteSpace(result.FailureReason));
             }
+
+            // InstalledButInaccessible means registry shows installed but service/driver not confirmed
+            if (result.Status == PawnIoInstallationStatus.InstalledButInaccessible)
+            {
+                Assert.NotNull(result.Version);
+            }
         }
     }
 
@@ -322,6 +328,63 @@ namespace SystemMonitor.Tests
         public void TestedBaseline_IsExplicitly220()
         {
             Assert.Equal("2.2.0", PawnIoCompatibility.TestedBaseline);
+        }
+
+        [Fact]
+        public void Evaluate_InstalledButInaccessible_ExactBaseline_ReturnsCompatible()
+        {
+            var state = new PawnIoInstallationState
+            {
+                Status = PawnIoInstallationStatus.InstalledButInaccessible,
+                Version = "2.2.0",
+                FailureReason = null,
+                CheckedAt = DateTimeOffset.UtcNow,
+            };
+
+            var result = PawnIoCompatibility.Evaluate(state);
+
+            Assert.Equal(PawnIoCompatibilityStatus.Compatible, result.Status);
+            Assert.Equal("2.2.0", result.DetectedVersion);
+            Assert.Equal("2.2.0", result.TestedBaseline);
+            Assert.Null(result.Reason);
+        }
+
+        [Fact]
+        public void Evaluate_InstalledButInaccessible_OlderVersion_ReturnsUnknown()
+        {
+            var state = new PawnIoInstallationState
+            {
+                Status = PawnIoInstallationStatus.InstalledButInaccessible,
+                Version = "2.1.0",
+                FailureReason = null,
+                CheckedAt = DateTimeOffset.UtcNow,
+            };
+
+            var result = PawnIoCompatibility.Evaluate(state);
+
+            Assert.Equal(PawnIoCompatibilityStatus.Unknown, result.Status);
+            Assert.Equal("2.1.0", result.DetectedVersion);
+            Assert.Equal("2.2.0", result.TestedBaseline);
+            Assert.Contains("not the tested baseline", result.Reason, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void Evaluate_InstalledButInaccessible_NullVersion_ReturnsUnknownVersion()
+        {
+            var state = new PawnIoInstallationState
+            {
+                Status = PawnIoInstallationStatus.InstalledButInaccessible,
+                Version = null,
+                FailureReason = null,
+                CheckedAt = DateTimeOffset.UtcNow,
+            };
+
+            var result = PawnIoCompatibility.Evaluate(state);
+
+            Assert.Equal(PawnIoCompatibilityStatus.UnknownVersion, result.Status);
+            Assert.Null(result.DetectedVersion);
+            Assert.Equal("2.2.0", result.TestedBaseline);
+            Assert.Contains("could not be read", result.Reason, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

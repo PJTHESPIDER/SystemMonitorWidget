@@ -21,9 +21,12 @@ namespace System_Monitor.Models
     /// signer-validation policy. These values are pinned (hardcoded) and
     /// must not be inferred from runtime data.
     ///
-    /// Per the acceptance check, the previously reported hash and signer
-    /// values from the design document are NOT treated as independently
-    /// reverified. Their provenance is documented in the field comments.
+    /// The SHA-256 hash matches the official 2.2.0 release metadata as
+    /// reported by the GitHub release API (https://api.github.com/repos/namazso/PawnIO.Setup/releases/tags/2.2.0).
+    /// The signer subject (E=admin@namazso.eu, CN=namazso.eu, O=namazso, L=Debrecen, C=HU)
+    /// and thumbprint (F380DCC9F706E2756A5047B832FFE719E1BC35F5) were observed
+    /// on the local fixture (build/pawnio_install/PawnIO_setup.exe) but have
+    /// not been confirmed by the vendor.
     /// </summary>
     public sealed record TrustedPawnIoInstaller
     {
@@ -40,10 +43,7 @@ namespace System_Monitor.Models
         /// Expected SHA-256 hash of the downloaded file.
         /// Pinned value: 1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032
         ///
-        /// Provenance: recorded from GitHub release asset metadata + third-party
-        /// verification (soylab-edu/soylab_hw_temperature) + Cleanmeter security docs.
-        /// NOT independently reververified in this review — Phase 2 implementation
-        /// must re-verify at download time.
+        /// Provenance: matches the official GitHub release asset digest for 2.2.0.
         /// </summary>
         public string ExpectedSha256 { get; init; } = string.Empty;
 
@@ -51,8 +51,7 @@ namespace System_Monitor.Models
         /// Expected Authenticode signer subject.
         /// Pinned value: E=admin@namazso.eu, CN=namazso.eu, O=namazso, L=Debrecen, C=HU
         ///
-        /// Provenance: recorded from web search results during design phase.
-        /// NOT independently reververified in this review.
+        /// Provenance: observed on the local fixture; not confirmed by the vendor.
         /// </summary>
         public string ExpectedSignerSubject { get; init; } = string.Empty;
 

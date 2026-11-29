@@ -1506,7 +1506,7 @@ namespace System_Monitor.Services
                 // Never-available failed reading: use installation state to refine
                 var installStatus = installationState?.Status ?? PawnIoInstallationStatus.Unknown;
 
-                if (installStatus == PawnIoInstallationStatus.Installed)
+                if (installStatus == PawnIoInstallationStatus.Installed || installStatus == PawnIoInstallationStatus.InstalledButInaccessible)
                 {
                     // Dependency installed but unreadable — use sensor-specific reason if available
                     if (!string.IsNullOrWhiteSpace(sensorAvailabilityReason))
@@ -1553,6 +1553,7 @@ namespace System_Monitor.Services
             return installStatus switch
             {
                 PawnIoInstallationStatus.NotInstalled => "PawnIO is not installed; CPU temperature is unavailable",
+                        PawnIoInstallationStatus.InstalledButInaccessible => "PawnIO is installed but not accessible; CPU temperature is unavailable",
                 PawnIoInstallationStatus.CheckFailed => "CPU temperature unavailable; dependency status could not be checked",
                 // Unknown, Checking, Unsupported, or null: no check result available
                 _ => "CPU temperature is unavailable"

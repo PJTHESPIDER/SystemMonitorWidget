@@ -142,7 +142,7 @@ namespace System_Monitor.Services
             var preCheck = _installationChecker.Check();
             var preCompat = PawnIoCompatibility.Evaluate(preCheck);
 
-            if (preCheck.Status == PawnIoInstallationStatus.Installed &&
+            if ((preCheck.Status == PawnIoInstallationStatus.Installed || preCheck.Status == PawnIoInstallationStatus.InstalledButInaccessible) &&
                 preCompat.Status == PawnIoCompatibilityStatus.Compatible)
             {
                 // Already installed and compatible — no setup action needed.
@@ -254,7 +254,7 @@ namespace System_Monitor.Services
                 var lockedCheck = _installationChecker.Check();
                 var lockedCompat = PawnIoCompatibility.Evaluate(lockedCheck);
 
-                if (lockedCheck.Status == PawnIoInstallationStatus.Installed &&
+                if ((lockedCheck.Status == PawnIoInstallationStatus.Installed || lockedCheck.Status == PawnIoInstallationStatus.InstalledButInaccessible) &&
                     lockedCompat.Status == PawnIoCompatibilityStatus.Compatible)
                 {
                     return new PawnIoSetupResult
@@ -344,7 +344,7 @@ namespace System_Monitor.Services
                 var postCheck = _installationChecker.Check();
                 var postCompat = PawnIoCompatibility.Evaluate(postCheck);
 
-                if (postCheck.Status != PawnIoInstallationStatus.Installed ||
+                if ((postCheck.Status != PawnIoInstallationStatus.Installed && postCheck.Status != PawnIoInstallationStatus.InstalledButInaccessible) ||
                     postCompat.Status != PawnIoCompatibilityStatus.Compatible)
                 {
                     return new PawnIoSetupResult

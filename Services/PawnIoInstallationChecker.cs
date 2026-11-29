@@ -85,11 +85,18 @@ namespace System_Monitor.Services
                 {
                     // PawnIO is installed with a parseable version
                     // Collect supplementary diagnostics (service state, driver load)
-                    var diagnostics = CollectSupplementaryDiagnostics();
+                    var (serviceRunning, driverLoaded, diagnostics) = CollectSupplementaryDiagnostics();
+
+                    // Only report Installed when both service and driver are confirmed operational.
+                    // If registry shows installed but service/driver are not confirmed, report
+                    // InstalledButInaccessible so setup does not reinstall/downgrade.
+                    var status = serviceRunning && driverLoaded
+                        ? PawnIoInstallationStatus.Installed
+                        : PawnIoInstallationStatus.InstalledButInaccessible;
 
                     return new PawnIoInstallationState
                     {
-                        Status = PawnIoInstallationStatus.Installed,
+                        Status = status,
                         Version = version,
                         FailureReason = diagnostics.Length == 0 ? null : diagnostics.ToString(),
                         CheckedAt = checkedAt,
@@ -142,14 +149,15 @@ namespace System_Monitor.Services
 
         /// <summary>
         /// Collects supplementary diagnostics: service state and driver load state.
-        /// These provide additional context but do not override the registry-derived
-        /// installation presence determination.
+        /// Returns a tuple of (serviceRunning, driverLoaded, diagnosticsString).
         /// </summary>
-        private static string CollectSupplementaryDiagnostics()
+        private static (bool serviceRunning, bool driverLoaded, string diagnostics) CollectSupplementaryDiagnostics()
         {
             var diagnostics = new System.Text.StringBuilder();
+            bool serviceRunning = false;
+            bool driverLoaded = false;
 
-            // Check service state via WMI (supplementary — does not affect installation status)
+            // Check service state via WMI
             try
             {
                 using var searcher = new ManagementObjectSearcher(
@@ -162,6 +170,7 @@ namespace System_Monitor.Services
                     var state = mo["State"]?.ToString();
                     var startMode = mo["StartMode"]?.ToString();
                     diagnostics.Append($"Service: {state ?? "unknown"} (start mode: {startMode ?? "unknown"}); ");
+                    serviceRunning = string.Equals(state, "Running", StringComparison.OrdinalIgnoreCase);
                     break;
                 }
             }
@@ -171,7 +180,7 @@ namespace System_Monitor.Services
                 diagnostics.Append("Service: WMI query failed; ");
             }
 
-            // Check driver load state via WMI (supplementary)
+            // Check driver load state via WMI
             try
             {
                 using var searcher = new ManagementObjectSearcher(
@@ -183,6 +192,7 @@ namespace System_Monitor.Services
                 {
                     var state = mo["State"]?.ToString();
                     diagnostics.Append($"Driver: {state ?? "unknown"}; ");
+                    driverLoaded = string.Equals(state, "Running", StringComparison.OrdinalIgnoreCase);
                     break;
                 }
             }
@@ -192,7 +202,10 @@ namespace System_Monitor.Services
             }
 
             var result = diagnostics.ToString().Trim();
-            return result.EndsWith("; ") ? result.Substring(0, result.Length - 2) : result;
+            if (result.EndsWith("; "))
+                result = result.Substring(0, result.Length - 2);
+
+            return (serviceRunning, driverLoaded, result);
         }
     }
 }

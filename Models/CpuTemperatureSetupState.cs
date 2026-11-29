@@ -127,8 +127,8 @@ namespace System_Monitor.Models
                     now);
             }
 
-            // RebootRequired takes precedence over success states.
-        if (result.RebootRequired && (result.Outcome == PawnIoSetupOutcome.Success || result.Outcome == PawnIoSetupOutcome.AlreadyConfigured))
+            // RebootRequired takes precedence over all outcomes.
+        if (result.RebootRequired)
         {
             return new CpuTemperatureSetupState(
                 CpuTempSetupPresentationState.RestartRequired,

@@ -29,6 +29,7 @@ namespace System_Monitor.Services
             return installationState.Status switch
             {
                 PawnIoInstallationStatus.Installed => EvaluateVersion(installationState.Version),
+                PawnIoInstallationStatus.InstalledButInaccessible => EvaluateVersion(installationState.Version),
                 PawnIoInstallationStatus.NotInstalled => PawnIoCompatibilityResult.NotInstalled(),
                 PawnIoInstallationStatus.CheckFailed => PawnIoCompatibilityResult.UnknownVersion(),
                 PawnIoInstallationStatus.Unsupported => PawnIoCompatibilityResult.Incompatible(

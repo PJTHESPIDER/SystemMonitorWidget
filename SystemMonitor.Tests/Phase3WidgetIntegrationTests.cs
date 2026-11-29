@@ -321,6 +321,63 @@ namespace SystemMonitor.Tests
             Assert.Equal(expectedDetail, state.Detail);
         }
 
+        [Fact]
+        public void FromSetupResult_WhenDependencyInstalledSensorUnavailableWithRebootRequired_ReturnsRestartRequiredState()
+        {
+            var setupResult = new PawnIoSetupResult
+            {
+                Outcome = PawnIoSetupOutcome.DependencyInstalledSensorUnavailable,
+                RebootRequired = true,
+                RequestedAt = DateTimeOffset.UtcNow,
+                CompletedAt = DateTimeOffset.UtcNow,
+            };
+
+            var state = CpuTemperatureSetupStateMapper.FromSetupResult(
+                setupResult,
+                executionEnabled: true,
+                currentlyAvailable: false);
+
+            Assert.Equal(CpuTempSetupPresentationState.RestartRequired, state.State);
+        }
+
+        [Fact]
+        public void FromSetupResult_WhenDependencyStillMissingWithRebootRequired_ReturnsRestartRequiredState()
+        {
+            var setupResult = new PawnIoSetupResult
+            {
+                Outcome = PawnIoSetupOutcome.DependencyStillMissing,
+                RebootRequired = true,
+                RequestedAt = DateTimeOffset.UtcNow,
+                CompletedAt = DateTimeOffset.UtcNow,
+            };
+
+            var state = CpuTemperatureSetupStateMapper.FromSetupResult(
+                setupResult,
+                executionEnabled: true,
+                currentlyAvailable: false);
+
+            Assert.Equal(CpuTempSetupPresentationState.RestartRequired, state.State);
+        }
+
+        [Fact]
+        public void FromSetupResult_WhenLaunchFailedWithRebootRequired_ReturnsRestartRequiredState()
+        {
+            var setupResult = new PawnIoSetupResult
+            {
+                Outcome = PawnIoSetupOutcome.LaunchFailed,
+                RebootRequired = true,
+                RequestedAt = DateTimeOffset.UtcNow,
+                CompletedAt = DateTimeOffset.UtcNow,
+            };
+
+            var state = CpuTemperatureSetupStateMapper.FromSetupResult(
+                setupResult,
+                executionEnabled: true,
+                currentlyAvailable: false);
+
+            Assert.Equal(CpuTempSetupPresentationState.RestartRequired, state.State);
+        }
+
         #endregion
 
         #region PresentCpuTemperatureSetupState merges into payload
@@ -575,7 +632,6 @@ namespace SystemMonitor.Tests
         public void CustomizationTemplate_HasSetupFlagConditions()
         {
             var template = WidgetTemplates.GetCustomizationTemplate();
-            Assert.Contains("${cpuTempSetupNotEnabled}", template);
             Assert.Contains("${cpuTempSetupRequired}", template);
             Assert.Contains("${cpuTempShow}", template);
         }
@@ -741,7 +797,6 @@ namespace SystemMonitor.Tests
         {
             var template = WidgetTemplates.GetCustomizationTemplate();
             Assert.Contains("${cpuTempSetupRequired}", template);
-            Assert.Contains("${cpuTempSetupNotEnabled}", template);
             Assert.Contains("setupCpuTemperature", template);
         }
 
@@ -839,6 +894,28 @@ namespace SystemMonitor.Tests
             {
                 // Normal templates should preserve the conditional CPU temperature column
                 Assert.Contains("${cpuTempShow}", template);
+            }
+        }
+
+        #endregion
+
+        #region All templates: strict JSON parsing
+
+        [Fact]
+        public void AllTemplates_AreValidJson()
+        {
+            var templates = new[]
+            {
+                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Small),
+                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Medium),
+                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Large),
+                WidgetTemplates.GetCustomizationTemplate(),
+            };
+
+            foreach (var template in templates)
+            {
+                using var document = JsonDocument.Parse(template);
+                Assert.Equal("AdaptiveCard", document.RootElement.GetProperty("type").GetString());
             }
         }
 
