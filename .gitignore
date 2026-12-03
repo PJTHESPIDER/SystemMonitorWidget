@@ -433,3 +433,14 @@ systemmonitor-inventory.txt
 # Generated test fixtures (created by build/verify-fixtures/create-fixtures.ps1)
 build/verify-fixtures/unsigned_fixture.exe
 build/verify-fixtures/modified_signed.exe
+
+# Local investigation scratch files and probe/publish outputs. Keep probe source
+# and the packaging/validation scripts tracked; only ignore generated results.
+/_tmp_*
+/build/cputempprobe/*_output*.txt
+/build/cputempprobe/*_output*.json
+/build/cputempprobe/*_output*.xml
+/build/cputempprobe/*_meta.txt
+/build/lhmprobe/out*.txt
+/build/helper-output*/
+/build/msix-output-v*/

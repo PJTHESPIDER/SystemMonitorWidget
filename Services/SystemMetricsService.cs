@@ -6,6 +6,7 @@ using System.Linq;
 using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System_Monitor.Models;
 
 namespace System_Monitor.Services
@@ -80,6 +81,7 @@ namespace System_Monitor.Services
 
         // Device-identified readings from the backend, for the same metrics.
         private ScalarCandidate? _backendCpuTemperature;
+        private ScalarCandidate? _elevatedCpuTemperature;
         private ScalarCandidate? _backendCpuClock;
         private ScalarCandidate? _backendGpuLoad;
         private ScalarCandidate? _backendGpuTemperature;
@@ -1360,7 +1362,9 @@ namespace System_Monitor.Services
         /// </summary>
         private void PublishMergedMetrics()
         {
-            var cpuTemperature = ScalarMergePolicy.Resolve(_backendCpuTemperature, null);
+            var helperCandidate = CpuTemperatureCandidatePolicy.Eligible(
+                Volatile.Read(ref _elevatedCpuTemperature), DateTimeOffset.UtcNow);
+            var cpuTemperature = ScalarMergePolicy.Resolve(_backendCpuTemperature, helperCandidate);
             var cpuClock = ScalarMergePolicy.Resolve(_backendCpuClock, _fallbackCpuClock);
             var gpuLoad = ScalarMergePolicy.Resolve(_backendGpuLoad, _fallbackGpuLoad);
             var gpuTemperature = ScalarMergePolicy.Resolve(_backendGpuTemperature, _fallbackGpuTemperature);
@@ -1380,6 +1384,9 @@ namespace System_Monitor.Services
             Record(GpuVramUsedMetric, vramUsed, _gpuVramState, GpuVramAttemptedSources);
             Record(GpuVramTotalMetric, vramTotal, _gpuVramState, GpuVramAttemptedSources);
         }
+
+        internal void SetElevatedCpuTemperatureCandidate(ScalarCandidate? candidate) =>
+            Volatile.Write(ref _elevatedCpuTemperature, candidate);
 
         /// <summary>
         /// Records the winning candidate for a metric in the collector state,

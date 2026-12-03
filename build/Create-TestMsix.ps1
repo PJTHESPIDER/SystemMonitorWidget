@@ -65,6 +65,7 @@ param(
     [string] $WidgetsManifestPath = "WidgetsManifest.xml",
     [string] $AssetsRelativePath = "SystemMonitor/Assets",
     [string] $OutputFolder = "msix-output",
+    [string] $PackageVersion = $null,
     [string] $PublisherCN = "Developer",
     [string] $IdentityName = "com.test.systemmonitor",
     [string] $Runtime = "win-x64",
@@ -76,6 +77,11 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Fail([string]$msg) { Write-Error $msg; exit 1 }
+
+if (-not [string]::IsNullOrEmpty($PackageVersion) -and
+    $PackageVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+    Fail "Invalid package version '$PackageVersion'. Expected four numeric components."
+}
 
 # Shared, side-effect-free helpers (PfxExportPath validation lives here so it
 # can be tested without running the packaging pipeline).
@@ -298,6 +304,9 @@ if (-not $identity) { Fail "No Identity element found in $packageManifest." }
 $identity.SetAttribute("Name", $IdentityName)
 $identity.SetAttribute("Publisher", "CN=$PublisherCN")
 $identity.SetAttribute("ProcessorArchitecture", $processorArchitecture)
+if (-not [string]::IsNullOrEmpty($PackageVersion)) {
+    $identity.SetAttribute("Version", $PackageVersion)
+}
 
 # The manifest refers to the executable through the target-name token.
 # Resolve it here, on the element that carries it, rather than by

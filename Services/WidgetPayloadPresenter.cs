@@ -182,6 +182,7 @@ namespace System_Monitor.Services
         /// hidden from the template entirely.
         /// </summary>
         public const string CpuTempShowKey = "cpuTempShow";
+        public const string CpuTempAvailableKey = "cpuTempAvailable";
 
         /// <summary>
         /// Text key for the passive CPU temperature availability explanation.
@@ -189,6 +190,14 @@ namespace System_Monitor.Services
         /// row is visible. Empty when the reading is fresh and available.
         /// </summary>
         public const string CpuTempAvailabilityReasonKey = "cpuTempAvailabilityReason";
+        public const string PawnIoPromptTextKey = "pawnIoPromptText";
+        public const string PawnIoPromptVisibleKey = "pawnIoPromptVisible";
+        public const string PawnIoInstallActionVisibleKey = "pawnIoInstallActionVisible";
+        public const string PawnIoNotNowActionVisibleKey = "pawnIoNotNowActionVisible";
+        public const string PawnIoInstalledNoticeVisibleKey = "pawnIoInstalledNoticeVisible";
+        public const string CpuTemperatureHelperStatusKey = "cpuTemperatureHelperStatus";
+        public const string CpuTemperatureHelperStatusVisibleKey = "cpuTemperatureHelperStatusVisible";
+        public const string CpuTemperatureHelperEnableActionVisibleKey = "cpuTemperatureHelperEnableActionVisible";
 
         /// <summary>
         /// Every text key the payload produces. The templates bind against
@@ -207,6 +216,8 @@ namespace System_Monitor.Services
             SampleTimeKey, LastUpdatedKey,
             CpuTempSetupStatusKey,
             CpuTempAvailabilityReasonKey,
+            PawnIoPromptTextKey,
+            CpuTemperatureHelperStatusKey,
         };
 
         /// <summary>
@@ -251,6 +262,13 @@ namespace System_Monitor.Services
             CpuTempSetupDependencyInstalledSensorUnavailableKey,
             CpuTempSetupRestartRequiredKey,
             CpuTempShowKey,
+            CpuTempAvailableKey,
+            PawnIoPromptVisibleKey,
+            PawnIoInstallActionVisibleKey,
+            PawnIoNotNowActionVisibleKey,
+            PawnIoInstalledNoticeVisibleKey,
+            CpuTemperatureHelperStatusVisibleKey,
+            CpuTemperatureHelperEnableActionVisibleKey,
         };
 
         /// <summary>
@@ -300,6 +318,12 @@ namespace System_Monitor.Services
             var text = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var flags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
+            // The PawnIO prompt is added by the provider after the base
+            // payload is built, but every template binding must exist even
+            // in presenter-only payloads.
+            text[PawnIoPromptTextKey] = string.Empty;
+            text[CpuTemperatureHelperStatusKey] = string.Empty;
+
             // Initialize all known flag keys to false so the payload always
             // carries every flag the templates may reference.
             foreach (var flagKey in FlagKeys)
@@ -338,6 +362,8 @@ namespace System_Monitor.Services
             // re-enables the row, but the template uses this flag to
             // conditionally show the row.
             flags[CpuTempShowKey] = showCpuTemperature;
+            flags[CpuTempAvailableKey] = snapshot.CpuTemperatureC is
+                { Status: MeasurementStatus.Available, Value: not null };
 
             // CPU temperature setup status defaults to empty (no active setup
             // state). The status will be merged in by the provider via
@@ -609,6 +635,44 @@ namespace System_Monitor.Services
                     flags[CpuTempSetupRestartRequiredKey] = true;
                     break;
             }
+        }
+
+        public static void PresentPawnIoPrompt(
+            WidgetPayload payload,
+            PawnIoInstallationState? installationState,
+            DateTimeOffset? dismissedUntilUtc,
+            DateTimeOffset now,
+            bool cpuTemperatureAvailable = false)
+        {
+            ArgumentNullException.ThrowIfNull(payload);
+            var prompt = PawnIoPromptPolicy.Resolve(installationState, dismissedUntilUtc, now);
+            payload.SetText(PawnIoPromptTextKey, prompt.Text);
+            // Installed-state copy is rendered by the dedicated notice
+            // binding below; do not also render it through the generic prompt
+            // binding or the same PawnIO registration message appears twice.
+            payload.SetFlag(PawnIoPromptVisibleKey, prompt.IsVisible && !prompt.ShowInstalledNotice);
+            payload.SetFlag(PawnIoInstallActionVisibleKey, prompt.ShowInstallAction);
+            payload.SetFlag(PawnIoNotNowActionVisibleKey, prompt.ShowNotNowAction);
+            payload.SetFlag(PawnIoInstalledNoticeVisibleKey,
+                prompt.ShowInstalledNotice && !cpuTemperatureAvailable);
+        }
+
+        internal static void PresentCpuTemperatureHelperStatus(
+            WidgetPayload payload,
+            PawnIoInstallationState? installationState,
+            CpuTemperatureHelperUiState state,
+            string? status)
+        {
+            ArgumentNullException.ThrowIfNull(payload);
+            var statusVisible = state != CpuTemperatureHelperUiState.Active
+                && !string.IsNullOrWhiteSpace(status);
+            payload.SetText(CpuTemperatureHelperStatusKey, statusVisible ? status! : string.Empty);
+            payload.SetFlag(CpuTemperatureHelperStatusVisibleKey, statusVisible);
+            var busy = state is CpuTemperatureHelperUiState.Starting
+                or CpuTemperatureHelperUiState.Connecting
+                or CpuTemperatureHelperUiState.Active;
+            payload.SetFlag(CpuTemperatureHelperEnableActionVisibleKey,
+                installationState?.Status == PawnIoInstallationStatus.Installed && !busy);
         }
 
         /// <summary>

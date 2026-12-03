@@ -63,6 +63,8 @@ namespace System_Monitor.Services
         /// </para>
         /// </summary>
         public bool ShowCpuTemperature { get; init; } = true;
+
+        public DateTimeOffset? PawnIoPromptDismissedUntilUtc { get; init; }
     }
 
     /// <summary>
@@ -234,6 +236,24 @@ namespace System_Monitor.Services
                 var updated = existing with { ShowCpuTemperature = show };
 
                 if (_entries.TryUpdate(widgetId, updated, existing))
+                    return true;
+            }
+        }
+
+        public bool TrySetPawnIoPromptDismissedUntil(string widgetId, DateTimeOffset? dismissedUntilUtc)
+        {
+            if (string.IsNullOrEmpty(widgetId))
+                return false;
+
+            while (true)
+            {
+                if (!_entries.TryGetValue(widgetId, out var existing) || existing is null)
+                    return false;
+
+                if (existing.PawnIoPromptDismissedUntilUtc == dismissedUntilUtc)
+                    return true;
+
+                if (_entries.TryUpdate(widgetId, existing with { PawnIoPromptDismissedUntilUtc = dismissedUntilUtc }, existing))
                     return true;
             }
         }

@@ -1,198 +1,128 @@
 using System;
-using System.Management;
+using Microsoft.Win32;
 using System_Monitor.Models;
 
 namespace System_Monitor.Services
 {
+    internal readonly record struct PawnIoRegistrySnapshot(
+        bool UninstallKeyExists,
+        string? DisplayVersion,
+        bool ServiceKeyExists);
+
+    internal interface IPawnIoRegistryProbe
+    {
+        PawnIoRegistrySnapshot Read();
+    }
+
+    internal sealed class PawnIoRegistryProbe : IPawnIoRegistryProbe
+    {
+        private const string UninstallPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO";
+        private const string ServicePath = @"SYSTEM\CurrentControlSet\Services\PawnIO";
+
+        public PawnIoRegistrySnapshot Read()
+        {
+            using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var uninstallKey = baseKey.OpenSubKey(UninstallPath, writable: false);
+            using var serviceKey = baseKey.OpenSubKey(ServicePath, writable: false);
+            return new PawnIoRegistrySnapshot(
+                uninstallKey is not null,
+                uninstallKey?.GetValue("DisplayVersion")?.ToString(),
+                serviceKey is not null);
+        }
+    }
+
     /// <summary>
-    /// Read-only detection of PawnIO kernel driver installation presence and version.
-    ///
-    /// Installation presence is determined using the same registry metadata contract
-    /// that LibreHardwareMonitorLib's PawnIo static constructor uses:
-    ///   HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO\DisplayVersion
-    ///
-    /// This ensures that "Installed" aligns exactly with what the LHM library
-    /// considers installed (PawnIo.IsInstalled => Version is not null).
-    ///
-    /// Service and driver-load state checks are supplementary diagnostics — they
-    /// do not override the registry-derived installation state.
+    /// Read-only, registry-only PawnIO registration check. A registered
+    /// version is evidence of installation metadata, not proof the driver
+    /// is loaded or that CPU temperature can be read.
     /// </summary>
     public sealed class PawnIoInstallationChecker : IPawnIoInstallationChecker
     {
-        /// <summary>
-        /// Registry path used by LibreHardwareMonitorLib's PawnIo static constructor
-        /// to read the DisplayVersion. Matches the LHM contract exactly.
-        /// </summary>
-        private const string UninstallRegistryPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO";
+        public static readonly TimeSpan CacheInterval = TimeSpan.FromMinutes(5);
 
-        /// <summary>
-        /// Value name that LHM reads via Version.TryParse to populate PawnIo.Version.
-        /// </summary>
-        private const string VersionValueName = "DisplayVersion";
+        private readonly object _gate = new();
+        private readonly IPawnIoRegistryProbe _probe;
+        private readonly TimeProvider _clock;
+        private readonly TimeSpan _cacheInterval;
+        private PawnIoInstallationState? _cached;
+        private DateTimeOffset _cacheExpiresAt;
 
-        /// <summary>
-        /// Performs a non-elevated, read-only check of PawnIO installation state.
-        ///
-        /// Primary detection: reads HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO\DisplayVersion
-        /// using the same contract as LibreHardwareMonitorLib's PawnIo static constructor.
-        ///
-        /// Supplementary diagnostics: queries WMI for service state and driver load state,
-        /// which are reported in the installation state but do not override the registry-derived
-        /// presence determination.
-        /// </summary>
-        /// <returns>Installation state with status, detected version (if readable), and timestamp.</returns>
+        public PawnIoInstallationChecker()
+            : this(new PawnIoRegistryProbe(), TimeProvider.System, CacheInterval)
+        {
+        }
+
+        internal PawnIoInstallationChecker(IPawnIoRegistryProbe probe, TimeProvider clock, TimeSpan? cacheInterval = null)
+        {
+            _probe = probe ?? throw new ArgumentNullException(nameof(probe));
+            _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            _cacheInterval = cacheInterval ?? CacheInterval;
+        }
+
         public PawnIoInstallationState Check()
         {
-            var checkedAt = DateTimeOffset.UtcNow;
-
-            try
+            lock (_gate)
             {
-                // Primary detection: registry metadata matching LHM's PawnIo static constructor
-                string? version = null;
-                string? registryFailureReason = null;
+                var now = _clock.GetUtcNow();
+                if (_cached is not null && now < _cacheExpiresAt)
+                    return _cached;
 
+                PawnIoInstallationState state;
                 try
                 {
-                    // LHM first checks HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO
-                    using var subKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(UninstallRegistryPath);
-                    version = subKey?.GetValue(VersionValueName)?.ToString();
-
-                    if (string.IsNullOrWhiteSpace(version))
+                    var snapshot = _probe.Read();
+                    if (Version.TryParse(snapshot.DisplayVersion, out var version) && version != new Version(0, 0))
                     {
-                        // LHM falls back to Registry64 view (WOW64)
-                        using var baseKey = Microsoft.Win32.RegistryKey.OpenBaseKey(
-                            Microsoft.Win32.RegistryHive.LocalMachine,
-                            Microsoft.Win32.RegistryView.Registry64);
-                        using var subKey64 = baseKey.OpenSubKey(UninstallRegistryPath);
-                        version = subKey64?.GetValue(VersionValueName)?.ToString();
+                        state = new PawnIoInstallationState
+                        {
+                            Status = PawnIoInstallationStatus.Installed,
+                            Version = snapshot.DisplayVersion,
+                            FailureReason = "Registry registration found; driver readiness is not established.",
+                            CheckedAt = now,
+                        };
+                    }
+                    else if (!snapshot.UninstallKeyExists && !snapshot.ServiceKeyExists)
+                    {
+                        state = new PawnIoInstallationState
+                        {
+                            Status = PawnIoInstallationStatus.NotInstalled,
+                            CheckedAt = now,
+                        };
+                    }
+                    else
+                    {
+                        // Missing or invalid uninstall metadata, or a service
+                        // key by itself, cannot distinguish an incomplete or
+                        // leftover registration from a working installation.
+                        state = Unknown(now, "PawnIO registry metadata is incomplete or ambiguous.");
                     }
                 }
-                catch (UnauthorizedAccessException uaEx)
+                catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or
+                                           System.IO.IOException or PlatformNotSupportedException)
                 {
-                    // Registry read failed due to permissions — keep version null, record reason
-                    registryFailureReason = uaEx.Message;
-                }
-                catch (Exception ex)
-                {
-                    // Any other registry error — keep version null, record reason
-                    registryFailureReason = ex.Message;
+                    state = Unknown(now, "PawnIO registry state could not be read.");
                 }
 
-                // Determine installation state based on registry metadata (LHM contract)
-                var isInstalled = Version.TryParse(version, out var parsedVersion) && parsedVersion != new Version(0, 0);
-
-                if (isInstalled)
-                {
-                    // PawnIO is installed with a parseable version
-                    // Collect supplementary diagnostics (service state, driver load)
-                    var diagnostics = CollectSupplementaryDiagnostics();
-
-                    return new PawnIoInstallationState
-                    {
-                        Status = PawnIoInstallationStatus.Installed,
-                        Version = version,
-                        FailureReason = diagnostics.Length == 0 ? null : diagnostics.ToString(),
-                        CheckedAt = checkedAt,
-                    };
-                }
-
-                if (!string.IsNullOrWhiteSpace(registryFailureReason))
-                {
-                    // Registry key was present but we couldn't read it — CheckFailed
-                    return new PawnIoInstallationState
-                    {
-                        Status = PawnIoInstallationStatus.CheckFailed,
-                        Version = null,
-                        FailureReason = $"Registry read failed: {registryFailureReason}",
-                        CheckedAt = checkedAt,
-                    };
-                }
-
-                // No registry metadata and no registry error — NotInstalled
-                return new PawnIoInstallationState
-                {
-                    Status = PawnIoInstallationStatus.NotInstalled,
-                    Version = null,
-                    FailureReason = null,
-                    CheckedAt = checkedAt,
-                };
-            }
-            catch (ManagementException ex)
-            {
-                // WMI failure during supplementary diagnostics should not mask installation state
-                return new PawnIoInstallationState
-                {
-                    Status = PawnIoInstallationStatus.CheckFailed,
-                    Version = null,
-                    FailureReason = $"WMI error: {ex.Message}",
-                    CheckedAt = checkedAt,
-                };
-            }
-            catch (Exception ex)
-            {
-                return new PawnIoInstallationState
-                {
-                    Status = PawnIoInstallationStatus.CheckFailed,
-                    Version = null,
-                    FailureReason = $"Unexpected error: {ex.Message}",
-                    CheckedAt = checkedAt,
-                };
+                _cached = state;
+                _cacheExpiresAt = now + _cacheInterval;
+                return state;
             }
         }
 
-        /// <summary>
-        /// Collects supplementary diagnostics: service state and driver load state.
-        /// These provide additional context but do not override the registry-derived
-        /// installation presence determination.
-        /// </summary>
-        private static string CollectSupplementaryDiagnostics()
+        public void Invalidate()
         {
-            var diagnostics = new System.Text.StringBuilder();
-
-            // Check service state via WMI (supplementary — does not affect installation status)
-            try
+            lock (_gate)
             {
-                using var searcher = new ManagementObjectSearcher(
-                    "root\\CIMV2",
-                    "SELECT State, StartMode FROM Win32_Service WHERE Name = 'PawnIO'");
-                using var collection = searcher.Get();
-
-                foreach (ManagementObject mo in collection)
-                {
-                    var state = mo["State"]?.ToString();
-                    var startMode = mo["StartMode"]?.ToString();
-                    diagnostics.Append($"Service: {state ?? "unknown"} (start mode: {startMode ?? "unknown"}); ");
-                    break;
-                }
+                _cached = null;
+                _cacheExpiresAt = DateTimeOffset.MinValue;
             }
-            catch (ManagementException)
-            {
-                // WMI query failed — this is supplementary, not primary
-                diagnostics.Append("Service: WMI query failed; ");
-            }
-
-            // Check driver load state via WMI (supplementary)
-            try
-            {
-                using var searcher = new ManagementObjectSearcher(
-                    "root\\CIMV2",
-                    "SELECT Name, State FROM Win32_SystemDriver WHERE Name = 'PawnIO.sys' OR PathName LIKE '%PawnIO.sys%'");
-                using var collection = searcher.Get();
-
-                foreach (ManagementObject mo in collection)
-                {
-                    var state = mo["State"]?.ToString();
-                    diagnostics.Append($"Driver: {state ?? "unknown"}; ");
-                    break;
-                }
-            }
-            catch (ManagementException)
-            {
-                diagnostics.Append("Driver: WMI query failed; ");
-            }
-
-            var result = diagnostics.ToString().Trim();
-            return result.EndsWith("; ") ? result.Substring(0, result.Length - 2) : result;
         }
+
+        private static PawnIoInstallationState Unknown(DateTimeOffset now, string reason) => new()
+        {
+            Status = PawnIoInstallationStatus.Unknown,
+            FailureReason = reason,
+            CheckedAt = now,
+        };
     }
 }
