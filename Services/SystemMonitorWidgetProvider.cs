@@ -94,6 +94,12 @@ namespace System_Monitor.Services
         private static SystemMetricsService? _metricsService;
         private static UpdatePipeline<WidgetSize>? _pipeline;
         private static readonly object _pipelineLock = new();
+        private static readonly PawnIoInstallationChecker PawnIoChecker = new();
+        private static int _pawnIoInstallInProgress;
+        private static readonly object _cpuTempHelperLock = new();
+        private static CpuTemperatureHelperClient? _cpuTempHelperClient;
+        private static string? _cpuTempHelperStatus;
+        private static int _cpuTempHelperUiState = (int)CpuTemperatureHelperUiState.Idle;
 
         /// <summary>
         /// The most recent completed collection, kept so an immediate
@@ -127,6 +133,7 @@ namespace System_Monitor.Services
                             // temperature visibility preference.
                             SelectedGpuInstanceId = persisted.GpuInstanceId,
                             ShowCpuTemperature = persisted.ShowCpuTemperature,
+                            PawnIoPromptDismissedUntilUtc = persisted.PawnIoPromptDismissedUntilUtc,
                         });
                     }
 
@@ -320,7 +327,7 @@ namespace System_Monitor.Services
             // setup result is cached. Pass null explicitly so the presenter
             // emits the generic "unavailable" message rather than inferring
             // a check was attempted.
-            var installState = (PawnIoInstallationState?)null;
+            var installState = PawnIoChecker.Check();
             var sensorReason = _metricsService?.GetCpuTemperatureAvailabilityReason();
 
             var payload = WidgetPayloadPresenter.PresentForPublication(
@@ -331,6 +338,9 @@ namespace System_Monitor.Services
             // merge it into the payload.
             var setupState = ResolveCpuTemperatureSetupState();
             WidgetPayloadPresenter.PresentCpuTemperatureSetupState(payload, setupState);
+            WidgetPayloadPresenter.PresentPawnIoPrompt(payload, installState, entry.PawnIoPromptDismissedUntilUtc, Clock.GetUtcNow());
+            WidgetPayloadPresenter.PresentCpuTemperatureHelperStatus(payload, installState,
+                (CpuTemperatureHelperUiState)Volatile.Read(ref _cpuTempHelperUiState), Volatile.Read(ref _cpuTempHelperStatus));
 
             var data = payload.ToJson();
 
@@ -341,7 +351,8 @@ namespace System_Monitor.Services
                 // Preserve the same CustomState (GPU selection + CPU temp preference).
                 CustomState = SerializeCustomState(
                     selectionId,
-                    entry.ShowCpuTemperature),
+                    entry.ShowCpuTemperature,
+                    entry.PawnIoPromptDismissedUntilUtc),
             };
 
             WidgetManager.GetDefault().UpdateWidget(updateOptions);
@@ -393,6 +404,30 @@ namespace System_Monitor.Services
                     ?? entry);
             }
 
+            if (actionName == "dismissPawnIoPrompt" && RunningWidgets.TryGet(widgetId, out var dismissEntry) && dismissEntry is not null)
+            {
+                RunningWidgets.TrySetPawnIoPromptDismissedUntil(widgetId, PawnIoPromptPolicy.DismissUntil(Clock.GetUtcNow()));
+                UpdateWidget(RunningWidgets.GetAll().FirstOrDefault(e => e.WidgetId == widgetId) ?? dismissEntry);
+                return;
+            }
+
+            if (actionName == "installPawnIo" && RunningWidgets.TryGet(widgetId, out var installEntry) && installEntry is not null)
+            {
+                if (PawnIoChecker.Check().Status == PawnIoInstallationStatus.NotInstalled)
+                    _ = RunPawnIoInstallAsync();
+                return;
+            }
+
+            if (actionName == "enableCpuTemperature" && RunningWidgets.TryGet(widgetId, out var enableEntry) && enableEntry is not null)
+            {
+                if (PawnIoChecker.Check().Status != PawnIoInstallationStatus.Installed)
+                    SetCpuTemperatureHelperStatus(CpuTemperatureHelperUiState.Failed, "PawnIO is not detected. Install the official driver first.");
+                else
+                    StartCpuTemperatureHelper();
+                UpdateWidget(RunningWidgets.GetAll().FirstOrDefault(e => e.WidgetId == widgetId) ?? enableEntry);
+                return;
+            }
+
             // The "Set up CPU temperature..." action requests the setup flow.
             // Execution is gated by SetupExecutionEnabled: when disabled, the
             // flow must NOT start. Instead, the widget explains that setup is
@@ -408,6 +443,73 @@ namespace System_Monitor.Services
                 if (RunningWidgets.TryGet(widgetId, out var disabledEntry) && disabledEntry is not null)
                     UpdateWidget(disabledEntry);
             }
+        }
+
+        private async Task RunPawnIoInstallAsync()
+        {
+            if (Interlocked.CompareExchange(ref _pawnIoInstallInProgress, 1, 0) != 0)
+                return;
+
+            try
+            {
+                var descriptor = new TrustedPawnIoInstaller
+                {
+                    Version = "2.2.0",
+                    Url = "https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe",
+                    ExpectedSha256 = "1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032",
+                    ExpectedSignerSubject = "E=admin@namazso.eu, CN=namazso.eu, O=namazso, L=Debrecen, C=HU",
+                    SignerPolicy = SignerValidationPolicy.RequireSigned,
+                };
+                var coordinatorChecker = new PawnIoInstallationChecker(
+                    new PawnIoRegistryProbe(), TimeProvider.System, TimeSpan.Zero);
+                var coordinator = new CpuTemperatureSetupCoordinator(
+                    descriptor, new TrustedDownloader(), new SystemProcessRunner(), coordinatorChecker);
+                await coordinator.RequestSetupAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Shared.Warning(
+                    "PawnIO", "setup", "failed", detail: DiagnosticDetail.Describe(ex));
+            }
+            finally
+            {
+                PawnIoChecker.Invalidate();
+                Interlocked.Exchange(ref _pawnIoInstallInProgress, 0);
+                foreach (var widget in RunningWidgets.GetAll())
+                    UpdateWidget(widget);
+            }
+        }
+
+        private static void StartCpuTemperatureHelper()
+        {
+            lock (_cpuTempHelperLock)
+            {
+                if (_cpuTempHelperClient is { } existing)
+                {
+                    if (existing.IsStarted)
+                    {
+                        SetCpuTemperatureHelperStatus(CpuTemperatureHelperUiState.Active, "CPU temperature helper is already active.");
+                        return;
+                    }
+                    existing.Start();
+                    return;
+                }
+
+                var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                var client = new CpuTemperatureHelperClient(
+                    new SystemProcessRunner(),
+                    new CpuTemperatureHelperPathPolicy(programFiles, new WindowsHelperLocationProbe()),
+                    candidate => Volatile.Read(ref _metricsService)?.SetElevatedCpuTemperatureCandidate(candidate),
+                    SetCpuTemperatureHelperStatus);
+                _cpuTempHelperClient = client;
+                client.Start();
+            }
+        }
+
+        private static void SetCpuTemperatureHelperStatus(CpuTemperatureHelperUiState state, string status)
+        {
+            Volatile.Write(ref _cpuTempHelperStatus, status);
+            Volatile.Write(ref _cpuTempHelperUiState, (int)state);
         }
 
         public void OnWidgetContextChanged(WidgetContextChangedArgs contextChangedArgs)
@@ -474,6 +576,15 @@ namespace System_Monitor.Services
         {
             UpdatePipeline<WidgetSize>? pipeline;
             SystemMetricsService? metricsService;
+            CpuTemperatureHelperClient? helperClient;
+            lock (_cpuTempHelperLock)
+            {
+                helperClient = _cpuTempHelperClient;
+                _cpuTempHelperClient = null;
+            }
+            if (helperClient is not null)
+                await helperClient.DisposeAsync();
+
             lock (_pipelineLock)
             {
                 pipeline = _pipeline;
@@ -541,7 +652,7 @@ namespace System_Monitor.Services
                 // setup result is cached. Pass null explicitly so the presenter
                 // emits the generic "unavailable" message rather than inferring
                 // a check was attempted.
-                var installState = (PawnIoInstallationState?)null;
+                var installState = PawnIoChecker.Check();
                 var sensorReason = _metricsService?.GetCpuTemperatureAvailabilityReason();
 
                 var payload = WidgetPayloadPresenter.PresentForPublication(
@@ -552,6 +663,16 @@ namespace System_Monitor.Services
                 // merge it into the payload.
                 var setupState = ResolveCpuTemperatureSetupState();
                 WidgetPayloadPresenter.PresentCpuTemperatureSetupState(payload, setupState);
+                var cpuTemperatureAvailable = snapshot?.CpuTemperatureC is
+                    { Status: MeasurementStatus.Available, Value: not null };
+                WidgetPayloadPresenter.PresentPawnIoPrompt(
+                    payload,
+                    installState,
+                    widget.PawnIoPromptDismissedUntilUtc,
+                    Clock.GetUtcNow(),
+                    cpuTemperatureAvailable);
+                WidgetPayloadPresenter.PresentCpuTemperatureHelperStatus(payload, installState,
+                    (CpuTemperatureHelperUiState)Volatile.Read(ref _cpuTempHelperUiState), Volatile.Read(ref _cpuTempHelperStatus));
 
                 var data = payload.ToJson();
 
@@ -565,7 +686,8 @@ namespace System_Monitor.Services
                     // selection and the "Show CPU temperature" preference.
                     CustomState = SerializeCustomState(
                         selectionId,
-                        widget.ShowCpuTemperature),
+                        widget.ShowCpuTemperature,
+                        widget.PawnIoPromptDismissedUntilUtc),
                 };
 
                 WidgetManager.GetDefault().UpdateWidget(updateOptions);
@@ -680,6 +802,7 @@ namespace System_Monitor.Services
         {
             public string? GpuInstanceId { get; set; }
             public bool? ShowCpuTemperature { get; set; }
+            public DateTimeOffset? PawnIoPromptDismissedUntilUtc { get; set; }
         }
 
         /// <summary>
@@ -700,10 +823,10 @@ namespace System_Monitor.Services
         /// on every start.
         /// </para>
         /// </summary>
-        private static (string? GpuInstanceId, bool ShowCpuTemperature) ReadPersistedCustomState(string? customState)
+        private static (string? GpuInstanceId, bool ShowCpuTemperature, DateTimeOffset? PawnIoPromptDismissedUntilUtc) ReadPersistedCustomState(string? customState)
         {
             if (string.IsNullOrWhiteSpace(customState))
-                return (null, true);
+                return (null, true, null);
 
             var trimmed = customState.Trim();
 
@@ -715,7 +838,8 @@ namespace System_Monitor.Services
                 {
                     return (
                         string.IsNullOrWhiteSpace(state.GpuInstanceId) ? null : state.GpuInstanceId,
-                        state.ShowCpuTemperature ?? true);
+                        state.ShowCpuTemperature ?? true,
+                        state.PawnIoPromptDismissedUntilUtc);
                 }
             }
             catch (JsonException)
@@ -724,7 +848,7 @@ namespace System_Monitor.Services
             }
 
             // Legacy format: the CustomState was just the GPU instance id.
-            return (trimmed.Length == 0 ? null : trimmed, true);
+            return (trimmed.Length == 0 ? null : trimmed, true, null);
         }
 
         /// <summary>
@@ -737,12 +861,13 @@ namespace System_Monitor.Services
         /// included so the host can persist it without a schema change.
         /// </para>
         /// </summary>
-        private static string SerializeCustomState(string? gpuInstanceId, bool showCpuTemperature)
+        private static string SerializeCustomState(string? gpuInstanceId, bool showCpuTemperature, DateTimeOffset? pawnIoPromptDismissedUntilUtc)
         {
             var state = new PersistedWidgetState
             {
                 GpuInstanceId = gpuInstanceId,
                 ShowCpuTemperature = showCpuTemperature,
+                PawnIoPromptDismissedUntilUtc = pawnIoPromptDismissedUntilUtc,
             };
             return JsonSerializer.Serialize(state);
         }
@@ -767,7 +892,7 @@ namespace System_Monitor.Services
         /// </summary>
         private static string? ReadPersistedSelection(string? customState)
         {
-            var (gpuId, _) = ReadPersistedCustomState(customState);
+            var (gpuId, _, _) = ReadPersistedCustomState(customState);
             return gpuId;
         }
 

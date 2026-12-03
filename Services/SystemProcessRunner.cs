@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using System.Threading;
@@ -23,8 +24,43 @@ namespace System_Monitor.Services
     ///     timeout expires, and the <see cref="Process"/> instance is always
     ///     disposed.
     /// </summary>
-    public sealed class SystemProcessRunner : IProcessRunner
+    public sealed class SystemProcessRunner : IProcessRunner, IElevatedHelperLauncher
     {
+        ElevatedHelperLaunchResult IElevatedHelperLauncher.StartElevated(string fileName, IReadOnlyList<string> arguments)
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = fileName,
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            foreach (var argument in arguments)
+                startInfo.ArgumentList.Add(argument);
+
+            try
+            {
+                var process = Process.Start(startInfo);
+                return process is null
+                    ? new ElevatedHelperLaunchResult(null, false, $"InvalidOperationException; path='{fileName}'; check=runas launch; Process.Start returned no process.")
+                    : new ElevatedHelperLaunchResult(process, false, null);
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                return new ElevatedHelperLaunchResult(null, true,
+                    $"{ex.GetType().Name}; path='{fileName}'; check=runas launch; Win32={ex.NativeErrorCode}; administrator approval was declined.");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return new ElevatedHelperLaunchResult(null, true, $"{ex.GetType().Name}; path='{fileName}'; check=runas launch; administrator approval was declined or unavailable.");
+            }
+            catch (Exception ex)
+            {
+                var nativeError = ex is Win32Exception win32 ? $"; Win32={win32.NativeErrorCode}" : string.Empty;
+                return new ElevatedHelperLaunchResult(null, false, $"{ex.GetType().Name}; path='{fileName}'; check=runas launch{nativeError}");
+            }
+        }
+
         /// <summary>
         /// How long the readers are given to observe the closed pipes after
         /// the child has exited, or has been killed. The drain is bounded by

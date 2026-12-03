@@ -1,4 +1,6 @@
 using System;
+using System.Security;
+using Microsoft.Extensions.Time.Testing;
 using System_Monitor.Models;
 using System_Monitor.Services;
 using Xunit;
@@ -6,64 +8,42 @@ using Xunit;
 namespace SystemMonitor.Tests
 {
     /// <summary>
-    /// Unit tests for PawnIoInstallationChecker.
-    /// Tests cover all installation states: NotInstalled, Installed (with/without version),
-    /// CheckFailed, Unsupported, and Unknown/Checking.
-    ///
-    /// These tests run against the actual machine state (no mocking). They verify
-    /// the installation checker correctly reports the current machine's PawnIO state.
-    /// On a machine without PawnIO, the checker should return NotInstalled.
+    /// Unit tests for the registry-only PawnIO presence check and prompt policy.
     /// </summary>
     public sealed class PawnIoInstallationCheckerTests
     {
         [Fact]
-        public void Check_ReturnsValidStateStructure()
+        public void Check_WhenBothKeysAreAbsent_ReturnsNotInstalled()
         {
-            var checker = new PawnIoInstallationChecker();
+            var checker = new PawnIoInstallationChecker(new FakeRegistryProbe(new(false, null, false)), TimeProvider.System);
             var result = checker.Check();
-
-            Assert.NotNull(result);
-            Assert.True(Enum.IsDefined(typeof(PawnIoInstallationStatus), result.Status));
-            Assert.True(result.CheckedAt <= DateTimeOffset.UtcNow.AddSeconds(1));
-            Assert.True(result.CheckedAt >= DateTimeOffset.UtcNow.AddMinutes(-1));
+            Assert.Equal(PawnIoInstallationStatus.NotInstalled, result.Status);
         }
 
         [Fact]
         public void Check_InstalledState_HasVersionOrNull()
         {
-            var checker = new PawnIoInstallationChecker();
+            var checker = new PawnIoInstallationChecker(new FakeRegistryProbe(new(true, "2.2.0", false)), TimeProvider.System);
             var result = checker.Check();
-
-            if (result.Status == PawnIoInstallationStatus.Installed)
-            {
-                // Version may be null if registry read failed, but status is Installed
-                Assert.True(result.Version is null || !string.IsNullOrWhiteSpace(result.Version));
-            }
+            Assert.Equal(PawnIoInstallationStatus.Installed, result.Status);
+            Assert.Contains("readiness is not established", result.FailureReason);
         }
 
         [Fact]
         public void Check_CheckFailedState_HasFailureReason()
         {
-            var checker = new PawnIoInstallationChecker();
+            var checker = new PawnIoInstallationChecker(new ThrowingRegistryProbe(new UnauthorizedAccessException()), TimeProvider.System);
             var result = checker.Check();
-
-            if (result.Status == PawnIoInstallationStatus.CheckFailed)
-            {
-                Assert.False(string.IsNullOrWhiteSpace(result.FailureReason));
-            }
+            Assert.Equal(PawnIoInstallationStatus.Unknown, result.Status);
+            Assert.False(string.IsNullOrWhiteSpace(result.FailureReason));
         }
 
         [Fact]
         public void Check_NotInstalled_HasNullVersionAndNullFailureReason()
         {
-            var checker = new PawnIoInstallationChecker();
+            var checker = new PawnIoInstallationChecker(new FakeRegistryProbe(new(false, null, true)), TimeProvider.System);
             var result = checker.Check();
-
-            if (result.Status == PawnIoInstallationStatus.NotInstalled)
-            {
-                Assert.Null(result.Version);
-                Assert.Null(result.FailureReason);
-            }
+            Assert.Equal(PawnIoInstallationStatus.Unknown, result.Status);
         }
 
         [Fact]
@@ -71,24 +51,61 @@ namespace SystemMonitor.Tests
         {
             // Verify that CheckFailed and Unknown remain distinct from NotInstalled
             // in the installation state (per design: keep unknown/check-failed distinct from NotInstalled)
-            var checker = new PawnIoInstallationChecker();
+            var probe = new FakeRegistryProbe(new(false, null, false));
+            var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-01T00:00:00Z"));
+            var checker = new PawnIoInstallationChecker(probe, clock);
             var result = checker.Check();
+            Assert.Equal(PawnIoInstallationStatus.NotInstalled, result.Status);
+            clock.Advance(PawnIoInstallationChecker.CacheInterval - TimeSpan.FromTicks(1));
+            checker.Check();
+            Assert.Equal(1, probe.ReadCount);
+            clock.Advance(TimeSpan.FromTicks(1));
+            checker.Check();
+            Assert.Equal(2, probe.ReadCount);
+        }
 
-            // The installation status should be one of the defined states
-            Assert.True(Enum.IsDefined(typeof(PawnIoInstallationStatus), result.Status));
+        [Fact]
+        public void PromptPolicy_DismissalExpiresAfterBoundedInterval()
+        {
+            var now = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+            var state = new PawnIoInstallationState { Status = PawnIoInstallationStatus.NotInstalled };
+            var dismissedUntil = PawnIoPromptPolicy.DismissUntil(now);
+            Assert.False(PawnIoPromptPolicy.Resolve(state, dismissedUntil, now).IsVisible);
+            Assert.True(PawnIoPromptPolicy.Resolve(state, dismissedUntil, dismissedUntil).IsVisible);
+        }
 
-            // NotInstalled means no registry metadata was found
-            if (result.Status == PawnIoInstallationStatus.NotInstalled)
-            {
-                Assert.Null(result.Version);
-                Assert.Null(result.FailureReason);
-            }
+        [Theory]
+        [InlineData(PawnIoInstallationStatus.NotInstalled, true, true, false)]
+        [InlineData(PawnIoInstallationStatus.Installed, true, false, true)]
+        [InlineData(PawnIoInstallationStatus.Unknown, false, false, false)]
+        public void Presenter_MapsEachPresenceState(
+            PawnIoInstallationStatus status, bool visible, bool installAction, bool installedNotice)
+        {
+            var payload = WidgetPayloadPresenter.Present(null, null, showCpuTemperature: true);
+            WidgetPayloadPresenter.PresentPawnIoPrompt(
+                payload,
+                new PawnIoInstallationState { Status = status },
+                dismissedUntilUtc: null,
+                DateTimeOffset.UtcNow);
 
-            // CheckFailed means an error occurred during detection
-            if (result.Status == PawnIoInstallationStatus.CheckFailed)
-            {
-                Assert.False(string.IsNullOrWhiteSpace(result.FailureReason));
-            }
+            Assert.Equal(visible, payload.GetFlag(WidgetPayloadPresenter.PawnIoPromptVisibleKey));
+            Assert.Equal(installAction, payload.GetFlag(WidgetPayloadPresenter.PawnIoInstallActionVisibleKey));
+            Assert.Equal(installedNotice, payload.GetFlag(WidgetPayloadPresenter.PawnIoInstalledNoticeVisibleKey));
+            if (status == PawnIoInstallationStatus.NotInstalled)
+                Assert.Contains("CPU temperature needs the PawnIO driver", payload.GetText(WidgetPayloadPresenter.PawnIoPromptTextKey));
+            if (status == PawnIoInstallationStatus.Installed)
+                Assert.Contains("does not confirm", payload.GetText(WidgetPayloadPresenter.PawnIoPromptTextKey));
+        }
+
+        private sealed class FakeRegistryProbe(PawnIoRegistrySnapshot snapshot) : IPawnIoRegistryProbe
+        {
+            public int ReadCount { get; private set; }
+            public PawnIoRegistrySnapshot Read() { ReadCount++; return snapshot; }
+        }
+
+        private sealed class ThrowingRegistryProbe(Exception exception) : IPawnIoRegistryProbe
+        {
+            public PawnIoRegistrySnapshot Read() => throw exception;
         }
     }
 

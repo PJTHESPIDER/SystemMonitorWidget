@@ -181,7 +181,14 @@ namespace System_Monitor.Services
                       "text": "${cpuTemp}",
                       "size": "ExtraSmall",
                       "weight": "Bolder",
-                      "spacing": "None"
+                      "spacing": "None",
+                      "$when": "${cpuTempAvailable}"
+                    },
+                    {
+                      "type": "ActionSet",
+                      "spacing": "None",
+                      "$when": "${cpuTempAvailable == false}",
+                      "actions": [{ "type": "Action.Submit", "title": "Enable", "data": { "action": "enableCpuTemperature" } }]
                     }
                   ],
                   "$when": "${cpuTempShow}"
@@ -409,7 +416,14 @@ namespace System_Monitor.Services
                           "text": "${cpuTemp}",
                           "size": "Medium",
                           "weight": "Bolder",
-                          "spacing": "None"
+                          "spacing": "None",
+                          "$when": "${cpuTempAvailable}"
+                        },
+                        {
+                          "type": "ActionSet",
+                          "spacing": "Small",
+                          "$when": "${cpuTempAvailable == false}",
+                          "actions": [{ "type": "Action.Submit", "title": "Enable", "data": { "action": "enableCpuTemperature" } }]
                         }
                       ],
                       "$when": "${cpuTempShow}"
@@ -417,15 +431,6 @@ namespace System_Monitor.Services
                   ]
                 }
               ]
-            },
-            {
-              "type": "TextBlock",
-              "text": "${cpuTempAvailabilityReason}",
-              "size": "ExtraSmall",
-              "isSubtle": true,
-              "spacing": "None",
-              "wrap": true,
-              "$when": "${cpuTempShow && cpuTempAvailabilityReason != ''}"
             },
             {
               "type": "Container",
@@ -699,7 +704,14 @@ namespace System_Monitor.Services
                       "text": "${cpuTemp}",
                       "size": "Medium",
                       "weight": "Bolder",
-                      "spacing": "None"
+                      "spacing": "None",
+                      "$when": "${cpuTempAvailable}"
+                    },
+                    {
+                      "type": "ActionSet",
+                      "spacing": "Small",
+                      "$when": "${cpuTempAvailable == false}",
+                      "actions": [{ "type": "Action.Submit", "title": "Enable", "data": { "action": "enableCpuTemperature" } }]
                     }
                   ],
                   "$when": "${cpuTempShow}"
@@ -707,15 +719,6 @@ namespace System_Monitor.Services
               ]
                 }
               ]
-            },
-            {
-              "type": "TextBlock",
-              "text": "${cpuTempAvailabilityReason}",
-              "size": "ExtraSmall",
-              "isSubtle": true,
-              "spacing": "None",
-              "wrap": true,
-              "$when": "${cpuTempShow && cpuTempAvailabilityReason != ''}"
             },
             {
               "type": "Container",
@@ -1023,14 +1026,6 @@ namespace System_Monitor.Services
           "body": [
             {
               "type": "TextBlock",
-              "text": "${cpuTempSetupStatus}",
-              "size": "Default",
-              "isSubtle": false,
-              "spacing": "None",
-              "wrap": true
-            },
-            {
-              "type": "TextBlock",
               "text": "CPU Temperature",
               "size": "Small",
               "isSubtle": true,
@@ -1058,30 +1053,6 @@ namespace System_Monitor.Services
                   "type": "Action.Submit",
                   "title": "Show CPU temperature",
                   "data": { "action": "toggleCpuTemp" }
-                }
-              ]
-            },
-            {
-              "type": "ActionSet",
-              "spacing": "Small",
-              "$when": "${cpuTempSetupRequired}",
-              "actions": [
-                {
-                  "type": "Action.Submit",
-                  "title": "Set up CPU temperature...",
-                  "data": { "action": "setupCpuTemperature" }
-                }
-              ]
-            },
-            {
-              "type": "ActionSet",
-              "spacing": "Small",
-              "$when": "${cpuTempSetupNotEnabled}",
-              "actions": [
-                {
-                  "type": "Action.Submit",
-                  "title": "Set up CPU temperature...",
-                  "data": { "action": "setupCpuTemperature" }
                 }
               ]
             }

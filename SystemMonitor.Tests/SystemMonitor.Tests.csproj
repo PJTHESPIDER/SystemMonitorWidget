@@ -51,6 +51,12 @@
     <Compile Include="../Models/ReinitializeResult.cs" Link="Models/%(Filename)%(Extension)" />
     <Compile Include="../Models/CpuTemperatureSetupState.cs" Link="Models/%(Filename)%(Extension)" />
     <Compile Include="../Services/PawnIoInstallationChecker.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../Services/PawnIoPromptPolicy.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../Services/CpuTemperatureHelperProtocol.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../Services/CpuTemperatureHelperPathPolicy.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../Services/CpuTemperatureHelperNative.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../Services/CpuTemperatureHelperClient.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../Services/IElevatedHelperLauncher.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/PawnIoCompatibility.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/ICpuFrequencyReader.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/CpuFrequencyReader.cs" Link="Services/%(Filename)%(Extension)" />
