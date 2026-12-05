@@ -246,6 +246,21 @@ To remove the package:
 Get-AppxPackage -Name "com.test.systemmonitor" | Remove-AppxPackage
 ```
 
+### Elevated-helper packaging check
+
+When validating a new elevated-helper build, publish it to a fresh output
+directory so stale binaries cannot be mistaken for the candidate. Install
+or exercise the helper from an elevated PowerShell prompt, then compare the
+candidate and packaged/installed helper hashes:
+
+```powershell
+Get-FileHash -LiteralPath "<candidate helper path>" -Algorithm SHA256
+Get-FileHash -LiteralPath "<packaged or installed helper path>" -Algorithm SHA256
+```
+
+Record the paths and hashes with the validation results. Matching hashes
+confirm the compared files are byte-for-byte identical.
+
 ## 6. Diagnostics
 
 Diagnostics are off by default. The shipping build previously produced no
