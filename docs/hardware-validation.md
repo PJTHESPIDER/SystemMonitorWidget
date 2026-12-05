@@ -1059,7 +1059,7 @@ completed successfully.
 ### Source/artifact correspondence
 
 The freshly built source DLL is
-`SystemMonitor/bin/Release/net8.0-windows10.0.22000.0/win-x64/SystemMonitor.dll`, SHA-256
+`SystemMonitor/bin/Release/net11.0-windows10.0.26100.0/win-x64/SystemMonitor.dll`, SHA-256
 `525B01ACC41EB97E51C99579EB258528BCFA47523A3B430EA7D49C678E3B831A`. Read-only inspection found
 the installed package `com.test.systemmonitor_1.0.0.1_x64__1b7q5sa4bwdpa`, with the running provider
 PID 16548 at that package's install path. Its installed `SystemMonitor.dll` SHA-256 is

@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.22000.0</TargetFramework>
-    <TargetPlatformVersion>10.0.22000.0</TargetPlatformVersion>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformVersion>10.0.26100.0</TargetPlatformVersion>
     <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
     <RootNamespace>System_Monitor</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -60,17 +60,16 @@
     <ProjectCapability Include="Msix" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <!--
-      Pinned to 10.0.2 because LibreHardwareMonitorLib 0.9.6 requires
-      System.Management >= 10.0.2; NuGet errors on the resulting downgrade.
-      The 10.0.2 package still ships a net8.0 asset, so the target framework
-      is unaffected.
+      Updated for .NET 11 compatibility. LibreHardwareMonitorLib 0.9.6
+      ships net8.0 assets; for .NET 11, consider LibreHardwareMonitorLib 0.10+
+      when available.
     -->
-    <PackageReference Include="System.Management" Version="10.0.2" />
-    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.0" />
-    <PackageReference Include="System.Security.Permissions" Version="8.0.0" />
+    <PackageReference Include="System.Management" Version="11.0.0" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="11.0.0" />
+    <PackageReference Include="System.Security.Permissions" Version="11.0.0" />
     <!--
       Read-only hardware sensor backend. MPL-2.0. Fully managed: the package
       ships no native binaries or drivers.

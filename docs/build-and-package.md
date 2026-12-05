@@ -9,11 +9,11 @@ explicitly under [Windows-only verification still pending](#windows-only-verific
 
 | Requirement | Version used | Notes |
 |---|---|---|
-| .NET SDK | 8.0 (10.0.402 also works) | `dotnet --version` |
+| .NET SDK | 11.0 | `dotnet --version` |
 | Windows SDK | 10.0.26100.0 | Provides `makeappx.exe` and `signtool.exe` |
 | Windows 11 | 22H2 (build 22000) or later | The widget extension requires 22000 |
 
-The Windows App SDK (2.5.1), the Widgets projection (2.0.5) and the
+The Windows App SDK (2.7.0), the Widgets projection (2.0.5) and the
 LibreHardwareMonitorLib sensor backend (0.9.6) are NuGet package
 references. They restore automatically; nothing is vendored into the
 repository.
@@ -37,8 +37,8 @@ demand.
 
 ## 2. Build
 
-The project targets `net8.0-windows10.0.22000.0` and uses the Windows App
-SDK in self-contained mode. It must be built for a specific architecture:
+The project targets `net11.0-windows10.0.26100.0` (with MinVersion 10.0.22000.0)
+and uses the Windows App SDK in self-contained mode. It must be built for a specific architecture:
 the self-contained Windows App SDK requires an explicit one, and the
 default `AnyCPU` platform fails with *"WindowsAppSDKSelfContained requires
 a supported Windows architecture."*
