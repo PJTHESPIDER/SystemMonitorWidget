@@ -76,7 +76,7 @@ namespace SystemMonitor.Tests
 
         [Theory]
         [InlineData(PawnIoInstallationStatus.NotInstalled, true, true, false)]
-        [InlineData(PawnIoInstallationStatus.Installed, true, false, true)]
+        [InlineData(PawnIoInstallationStatus.Installed, false, false, true)]
         [InlineData(PawnIoInstallationStatus.Unknown, false, false, false)]
         public void Presenter_MapsEachPresenceState(
             PawnIoInstallationStatus status, bool visible, bool installAction, bool installedNotice)

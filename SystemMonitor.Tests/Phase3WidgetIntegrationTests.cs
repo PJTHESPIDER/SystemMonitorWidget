@@ -565,22 +565,6 @@ namespace SystemMonitor.Tests
         }
 
         [Fact]
-        public void CustomizationTemplate_HasSetupStatusBinding()
-        {
-            var template = WidgetTemplates.GetCustomizationTemplate();
-            Assert.Contains("${cpuTempSetupStatus}", template);
-        }
-
-        [Fact]
-        public void CustomizationTemplate_HasSetupFlagConditions()
-        {
-            var template = WidgetTemplates.GetCustomizationTemplate();
-            Assert.Contains("${cpuTempSetupNotEnabled}", template);
-            Assert.Contains("${cpuTempSetupRequired}", template);
-            Assert.Contains("${cpuTempShow}", template);
-        }
-
-        [Fact]
         public void Templates_ContainCpuTempShowBinding()
         {
             // The cpuTempShow flag is in the payload but the small template
@@ -722,27 +706,11 @@ namespace SystemMonitor.Tests
         }
 
         [Fact]
-        public void CustomizationTemplate_ContainsSetupStatusBinding()
-        {
-            var template = WidgetTemplates.GetCustomizationTemplate();
-            Assert.Contains("${cpuTempSetupStatus}", template);
-        }
-
-        [Fact]
         public void CustomizationTemplate_ContainsShowHideToggleActions()
         {
             var template = WidgetTemplates.GetCustomizationTemplate();
             Assert.Contains("${cpuTempShow}", template);
             Assert.Contains("toggleCpuTemp", template);
-        }
-
-        [Fact]
-        public void CustomizationTemplate_ContainsSetupAction()
-        {
-            var template = WidgetTemplates.GetCustomizationTemplate();
-            Assert.Contains("${cpuTempSetupRequired}", template);
-            Assert.Contains("${cpuTempSetupNotEnabled}", template);
-            Assert.Contains("setupCpuTemperature", template);
         }
 
         [Fact]

@@ -2131,11 +2131,13 @@ public class WidgetPayloadPresenterTests
     [Theory]
     [InlineData(WidgetLayoutSize.Medium)]
     [InlineData(WidgetLayoutSize.Large)]
-    public void Template_MediumAndLarge_BindAvailabilityReason(WidgetLayoutSize size)
+    public void Template_MediumAndLarge_OfferInlineEnableWhenCpuTemperatureUnavailable(WidgetLayoutSize size)
     {
         var template = WidgetTemplates.BuildTemplate(size);
 
-        Assert.Contains("cpuTempAvailabilityReason", template);
+        Assert.Contains("cpuTempAvailable == false", template);
+        Assert.Contains("\"title\": \"Enable\"", template);
+        Assert.Contains("\"action\": \"enableCpuTemperature\"", template);
         Assert.Contains("cpuTempShow", template);
     }
 
