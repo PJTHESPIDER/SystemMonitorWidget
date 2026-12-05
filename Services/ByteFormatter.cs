@@ -9,9 +9,7 @@ namespace System_Monitor.Services
     /// <para><b>Why this exists</b></para>
     ///
     /// <para>
-    /// Formatting was duplicated three times: once here, once in
-    /// <see cref="WidgetPayloadPresenter"/> and once in
-    /// <see cref="LegacyPayloadPresenter"/>. Three copies of the same
+    /// Formatting was duplicated in the presenters. Copies of the same
     /// thresholds drift apart, and a widget that showed "1.0 GB" in one
     /// place and "1024 MB" in another would be a bug report nobody could
     /// reproduce. There is now one implementation, and the presenters call

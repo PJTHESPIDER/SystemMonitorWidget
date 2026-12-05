@@ -63,7 +63,6 @@
     <Compile Include="../Services/ThermalMath.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/NetworkDeltaCalculator.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/NetworkInterfacePolicy.cs" Link="Services/%(Filename)%(Extension)" />
-    <Compile Include="../Services/LegacyPayloadPresenter.cs" Link="Services/%(Filename)%(Extension)" />
     <!--
       The diagnostic subsystem. It is pure logic over a TimeProvider and an
       injectable sink, so the rate limiting, the scrubbing and the
