@@ -977,7 +977,10 @@ public sealed class SystemMetricsServiceCancellationTests
         private readonly object _lock = new();
         private IReadOnlyList<LhmDeviceDescriptor> _devices;
         private TaskCompletionSource<bool> _readGate;
+        private readonly TaskCompletionSource<bool> _secondReadStarted =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         private bool _disposed;
+        private int _readCount;
         private int _activeReads;
         private int _maxConcurrentReads;
 
@@ -1017,12 +1020,13 @@ public sealed class SystemMetricsServiceCancellationTests
         public bool IsAvailable { get; set; } = true;
         public string? UnavailableReason { get; set; }
         public bool IsDisposed => _disposed;
-        public int ReadCount { get; private set; }
+        public int ReadCount => Volatile.Read(ref _readCount);
         public int MaxConcurrentReads => Volatile.Read(ref _maxConcurrentReads);
+        public Task WaitForSecondReadAsync() => _secondReadStarted.Task;
 
         public IReadOnlyList<LhmDeviceDescriptor> Read()
         {
-            ReadCount++;
+            var readNumber = Interlocked.Increment(ref _readCount);
             var active = Interlocked.Increment(ref _activeReads);
             int observed;
             while (active > (observed = Volatile.Read(ref _maxConcurrentReads))
@@ -1031,6 +1035,8 @@ public sealed class SystemMetricsServiceCancellationTests
             {
                 Task gate;
                 lock (_lock) { gate = _readGate.Task; }
+                if (readNumber == 2)
+                    _secondReadStarted.TrySetResult(true);
                 gate.GetAwaiter().GetResult();
                 lock (_lock) { return _devices; }
             }
@@ -1087,10 +1093,13 @@ public sealed class SystemMetricsServiceCancellationTests
     /// <summary>
     /// Creates a SystemMetricsService with an injected fake sensor source.
     /// </summary>
-    private static SystemMetricsService CreateService(ILhmSensorSource sensorSource, TimeProvider? timeProvider = null)
+    private static SystemMetricsService CreateService(
+        ILhmSensorSource sensorSource,
+        TimeProvider? timeProvider = null,
+        NvidiaGpuFallback? nvidiaFallback = null)
     {
         var model = new FakeModel();
-        var nvidiaFallback = new NvidiaGpuFallback();
+        nvidiaFallback ??= new NvidiaGpuFallback();
         var cpuFrequencyReader = new CpuFrequencyReader();
         if (timeProvider != null)
         {
@@ -2006,7 +2015,11 @@ public sealed class SystemMetricsServiceCancellationTests
         var clock = new FakeTimeProvider();
         var gpu0 = NvidiaGpu("/gpu-nvidia/0", "GPU 0", "inst-0");
         var source = new BlockingFakeSource(new[] { gpu0 });
-        var service = CreateService(source, clock);
+        var noHostNvidiaFallback = new NvidiaGpuFallback(
+            locator: new NvidiaSmiLocator(
+                fileExists: static _ => false,
+                candidatePaths: Array.Empty<string>()));
+        var service = CreateService(source, clock, noHostNvidiaFallback);
         using var serviceLifetime = service;
 
         var publications = new ConcurrentQueue<string>();
@@ -2028,7 +2041,7 @@ public sealed class SystemMetricsServiceCancellationTests
         // --- Cycle 2: Block backend, request deactivation during collection ---
         source.Block();
         pipeline.Start();
-        await WithWatchdogAsync(WaitForReadCountAsync(source, 1));
+        await WithWatchdogAsync(source.WaitForSecondReadAsync());
 
         // Deactivate during collection.
         var deactivateTask = pipeline.DeactivateAsync();
@@ -2047,6 +2060,7 @@ public sealed class SystemMetricsServiceCancellationTests
         Assert.Equal(0, service.PrimaryConsecutiveFailures);
 
         // Now primary loses telemetry for 2 more admitted cycles (total 3 = grace exhausted).
+        // Keep the test isolated from host nvidia-smi fallback telemetry.
         var gpu0NoTelemetry = gpu0 with { Sensors = new List<LhmSensorDescriptor>() };
         source.SetDevices(new[] { gpu0NoTelemetry });
 
