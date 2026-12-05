@@ -267,6 +267,53 @@ public class UpdatePipelineTests
             await Task.Yield();
     }
 
+    [Fact]
+    public async Task StartWhileActive_RefreshesOnceThenWaitsForInterval()
+    {
+        var clock = new FakeTimeProvider();
+        var collector = new ControllableCollector();
+        var widgets = OneActiveWidget();
+        var log = new PublicationLog();
+
+        var pipeline = new UpdatePipeline<TestSize>(
+            collector, widgets,
+            snapshot => "payload",
+            (payload, widget) => { log.Record(payload); return Task.CompletedTask; },
+            TimeSpan.FromMinutes(5),
+            clock);
+
+        await using var ownedPipeline = pipeline;
+
+        pipeline.Start();
+        await WithWatchdogAsync(collector.WaitForStart(1));
+        await WithWatchdogAsync(collector.WaitForSuccess(1));
+        await WithWatchdogAsync(log.WaitForPublication(1));
+        await WithWatchdogAsync(pipeline.WaitForWaitCountAsync(1));
+
+        pipeline.Start();
+        await WithWatchdogAsync(collector.WaitForStart(2));
+        await WithWatchdogAsync(collector.WaitForSuccess(2));
+        await WithWatchdogAsync(log.WaitForPublication(2));
+        await WithWatchdogAsync(pipeline.WaitForWaitCountAsync(2));
+        await DrainAsync();
+
+        Assert.Equal(2, collector.StartedCount);
+        Assert.Equal(2, collector.CompletedCount);
+        Assert.Equal(2, log.Count);
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        await WithWatchdogAsync(collector.WaitForStart(3));
+        await WithWatchdogAsync(collector.WaitForSuccess(3));
+        await WithWatchdogAsync(log.WaitForPublication(3));
+        await WithWatchdogAsync(pipeline.WaitForWaitCountAsync(3));
+
+        Assert.Equal(3, collector.StartedCount);
+        Assert.Equal(3, collector.CompletedCount);
+        Assert.Equal(3, log.Count);
+
+        await WithWatchdogAsync(pipeline.DeactivateAsync());
+    }
+
     // -----------------------------------------------------------------
     // A. Deactivate while waiting
     // -----------------------------------------------------------------

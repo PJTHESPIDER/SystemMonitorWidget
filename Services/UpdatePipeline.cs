@@ -306,6 +306,9 @@ namespace System_Monitor.Services
                     // Already active: request an immediate sample.
                     _refreshPending = true;
                     wake = _stateChanged;
+                    // This is a one-shot signal; keep interval waits on a fresh task.
+                    _stateChanged = new TaskCompletionSource<bool>(
+                        TaskCreationOptions.RunContinuationsAsynchronously);
                 }
                 else
                 {
