@@ -246,6 +246,23 @@ To remove the package:
 Get-AppxPackage -Name "com.test.systemmonitor" | Remove-AppxPackage
 ```
 
+### Elevated helper publish and install
+
+The elevated CPU-temperature helper is not built or installed by
+`Create-TestMsix.ps1`. Publish it separately as a self-contained layout:
+
+```powershell
+dotnet publish SystemMonitor.CpuTempHelper/SystemMonitor.CpuTempHelper.csproj -c Release -r win-x64 --self-contained true -o <output dir>
+```
+
+The installed helper is a self-contained layout of about 200 files. Install
+that output to `C:\Program Files\SystemMonitor\CpuTempHelper`. The app
+launches only `SystemMonitor.CpuTempHelper.exe` from that folder, via UAC.
+
+Before launch, the app's path policy requires no reparse points and no
+write access for non-administrators on the exe, its folder, and each
+ancestor up to Program Files. The file lock applies to the exe only.
+
 ### Elevated-helper packaging check
 
 When validating a new elevated-helper build, publish it to a fresh output
