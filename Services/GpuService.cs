@@ -39,6 +39,27 @@ namespace System_Monitor.Services
         /// </summary>
         public const string BackendName = "gpu-counters";
 
+        // Upper bound for each WMI query. The collection cycle is 5 s and
+        // collectors run sequentially, so a single query must not be able
+        // to stall the whole cycle. 1.5 s leaves headroom for the remaining
+        // collectors while still allowing a normally slow WMI provider to
+        // answer; on timeout the existing best-effort fallback applies.
+        internal static readonly TimeSpan WmiQueryTimeout = TimeSpan.FromMilliseconds(1500);
+
+        internal static System.Management.EnumerationOptions CreateBoundedOptions() =>
+            new System.Management.EnumerationOptions
+            {
+                Timeout = WmiQueryTimeout,
+                // Timeout bounds enumeration of the results, not the Get()
+                // call that starts the query. ReturnImmediately=true makes
+                // Get() return promptly and lets Timeout fire (as a
+                // ManagementException) while the collection is enumerated
+                // inside the caller's try block. With false, Get()
+                // materializes everything and the timeout never applies.
+                ReturnImmediately = true,
+                Rewindable = false,
+            };
+
         /// <summary>
         /// Returns (usedBytes, totalBytes). Either may be null if unavailable.
         ///
@@ -79,7 +100,8 @@ namespace System_Monitor.Services
             {
                 // Try dedicated video memory usage counter
                 using var searcher = new ManagementObjectSearcher("root\\CIMV2",
-                    "SELECT * FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory");
+                    "SELECT * FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory",
+                    CreateBoundedOptions());
                 var col = searcher.Get();
                 var samples = new List<GpuAdapterMemorySample>();
                 foreach (ManagementObject mo in col)
@@ -101,13 +123,21 @@ namespace System_Monitor.Services
                     "unavailable",
                     elapsed: started.Elapsed,
                     detail: DiagnosticDetail.Describe(ex));
+
+                // The first query already consumed the time budget. Running
+                // the fallback query as well would double the worst-case
+                // stall, so return the best-effort result (unavailable)
+                // instead. This matches the pre-existing behaviour for a
+                // failed read: no value is presented.
+                return GpuMemoryFallbackPolicy.Resolve(readings);
             }
 
             // Fallback: Win32_VideoController for total only
             try
             {
                 using var searcher = new ManagementObjectSearcher("root\\CIMV2",
-                    "SELECT AdapterRAM FROM Win32_VideoController");
+                    "SELECT AdapterRAM FROM Win32_VideoController",
+                    CreateBoundedOptions());
                 var capacities = new List<ulong>();
                 foreach (ManagementObject mo in searcher.Get())
                 {

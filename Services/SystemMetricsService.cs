@@ -120,6 +120,13 @@ namespace System_Monitor.Services
         private readonly ScalarCollectorState _gpuVramState = new();
         private readonly ScalarCollectorState _acpiThermalZoneState = new();
 
+        // Set once the ACPI thermal-zone query fails with Access denied.
+        // That failure is permanent for the process lifetime (the WMI
+        // namespace is not accessible to this identity), so retrying every
+        // cycle only repeats a failing WMI call. Once set, the collector
+        // is skipped; the single failure is still logged by RunCollector.
+        private bool _acpiThermalZoneAccessDenied;
+
         /// <summary>
         /// Tracks the automatic GPU selection across cycles with a grace
         /// period for transient telemetry failures.
@@ -544,6 +551,13 @@ namespace System_Monitor.Services
             }
         }
 
+        // True when a WMI failure is an access-denied failure that will not
+        // succeed on retry within this process lifetime.
+        internal static bool IsAccessDenied(System.Management.ManagementException ex) =>
+            ex.ErrorCode == System.Management.ManagementStatus.AccessDenied
+            || ex.Message.Contains("Access denied", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("access is denied", StringComparison.OrdinalIgnoreCase);
+
         private void UpdateCpu()
         {
             RunCollector("cpu-load", () =>
@@ -779,6 +793,19 @@ namespace System_Monitor.Services
 
         private void UpdateCpuTemp()
         {
+            if (_acpiThermalZoneAccessDenied)
+            {
+                // Keep the downstream state identical to the throwing path:
+                // the metric is reported as no-value (Stale if a value was
+                // ever read, Failed otherwise) instead of staying Available,
+                // and the availability reason stays "read failed" exactly
+                // as RunCollector reported it on the throwing cycle.
+                _acpiThermalZoneState.ReportNoValue(
+                    AcpiThermalZoneMetric, "°C", "MSAcpi_ThermalZoneTemperature");
+                _availability.ReportUnavailable("acpi-thermal-zone", SensorAvailability.Reasons.ReadFailed);
+                return;
+            }
+
             RunCollector("acpi-thermal-zone", () =>
             {
                 // The state is told there is no value before the query
@@ -787,8 +814,19 @@ namespace System_Monitor.Services
                 _acpiThermalZoneState.ReportNoValue(
                     AcpiThermalZoneMetric, "°C", "MSAcpi_ThermalZoneTemperature");
 
-                using var searcher = new ManagementObjectSearcher("root\\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature");
-                var collection = searcher.Get();
+                ManagementObjectCollection collection;
+                try
+                {
+                    using var searcher = new ManagementObjectSearcher("root\\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature");
+                    collection = searcher.Get();
+                }
+                catch (System.Management.ManagementException ex) when (IsAccessDenied(ex))
+                {
+                    // Permanent for this process: log once via RunCollector
+                    // (rethrow), then skip this collector on later cycles.
+                    _acpiThermalZoneAccessDenied = true;
+                    throw;
+                }
                 var temps = collection.Cast<ManagementObject>()
                     .Select(mo => TryGetDouble(mo, "CurrentTemperature"))
                     .Where(v => v.HasValue)

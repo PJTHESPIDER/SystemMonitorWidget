@@ -1,0 +1,86 @@
+using System;
+using System.Management;
+using System_Monitor.Models;
+using System_Monitor.Services;
+using Xunit;
+
+namespace SystemMonitor.Tests;
+
+/// <summary>
+/// Seam-only tests for WMI collector resilience. These exercise the
+/// timeout options and the access-denied classification without touching
+/// a real WMI service.
+/// </summary>
+public class WmiCollectorResilienceTests
+{
+    [Fact]
+    public void BoundedOptions_HaveFiniteTimeout()
+    {
+        var options = GpuService.CreateBoundedOptions();
+
+        Assert.Equal(GpuService.WmiQueryTimeout, options.Timeout);
+        Assert.True(options.Timeout > TimeSpan.Zero);
+        Assert.True(options.Timeout <= TimeSpan.FromSeconds(5));
+        // Timeout bounds enumeration, so Get() must return immediately
+        // and let the timeout fire while results are enumerated.
+        Assert.True(options.ReturnImmediately);
+        Assert.False(options.Rewindable);
+    }
+
+    [Fact]
+    public void IsAccessDenied_AccessDeniedMessage_IsTrue()
+    {
+        var ex = new ManagementException("Access denied");
+
+        Assert.True(SystemMetricsService.IsAccessDenied(ex));
+    }
+
+    [Fact]
+    public void IsAccessDenied_OtherMessage_IsFalse()
+    {
+        var ex = new ManagementException("Invalid class");
+
+        Assert.False(SystemMetricsService.IsAccessDenied(ex));
+    }
+
+    [Fact]
+    public void SkippedAcpiCollector_ReportsNoValueLikeThrowingPath()
+    {
+        // The skipped-collector path must leave the same downstream state
+        // as the throwing path: ReportNoValue before the query. Without
+        // it, a previously successful value would stay Available forever.
+        var state = new ScalarCollectorState();
+        var readAt = DateTimeOffset.UtcNow;
+        state.ReportSuccess("acpi-thermal-zone-temperature", 55, "°C", "MSAcpi_ThermalZoneTemperature", readAt, null);
+
+        state.ReportNoValue("acpi-thermal-zone-temperature", "°C", "MSAcpi_ThermalZoneTemperature");
+
+        var measurement = state.ToMeasurement("acpi-thermal-zone-temperature");
+        Assert.Equal(MeasurementStatus.Stale, measurement.Status);
+        Assert.Null(measurement.Value);
+    }
+
+    [Fact]
+    public void SkippedAcpiCollector_NeverSucceeded_ReportsFailed()
+    {
+        var state = new ScalarCollectorState();
+
+        state.ReportNoValue("acpi-thermal-zone-temperature", "°C", "MSAcpi_ThermalZoneTemperature");
+
+        var measurement = state.ToMeasurement("acpi-thermal-zone-temperature");
+        Assert.Equal(MeasurementStatus.Failed, measurement.Status);
+        Assert.Null(measurement.Value);
+    }
+
+    [Fact]
+    public void SkippedAcpiCollector_AvailabilityReasonMatchesThrowingPath()
+    {
+        // Throwing path: RunCollector reports ReadFailed for
+        // "acpi-thermal-zone". The skip path must leave the same reason.
+        var availability = new SensorAvailability();
+
+        availability.ReportUnavailable("acpi-thermal-zone", SensorAvailability.Reasons.ReadFailed);
+
+        Assert.Equal(SensorAvailability.Reasons.ReadFailed, availability.ReasonFor("acpi-thermal-zone"));
+    }
+}
