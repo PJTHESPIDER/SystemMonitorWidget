@@ -846,16 +846,27 @@ namespace System_Monitor.Services
 
                 activationToken = generation.Cts.Token;
                 signal = _stateChanged;
-
-                // Milestone: the coordinator has registered its next
-                // scheduled wait.
-                _waitCounter++;
-                _waitSignal.TrySetResult(true);
-                _waitSignal = new TaskCompletionSource<bool>(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
             }
 
-            var delayTask = DelayAsync(_timeProvider, _interval, activationToken, lifetimeToken);
+            // The milestone fires after the timer is registered so tests can
+            // advance the fake clock safely.
+            var delayTask = DelayAsync(
+                _timeProvider,
+                _interval,
+                activationToken,
+                lifetimeToken,
+                () =>
+                {
+                    lock (_stateLock)
+                    {
+                        // Milestone: the coordinator has registered its next
+                        // scheduled wait.
+                        _waitCounter++;
+                        _waitSignal.TrySetResult(true);
+                        _waitSignal = new TaskCompletionSource<bool>(
+                            TaskCreationOptions.RunContinuationsAsynchronously);
+                    }
+                });
             var winner = await Task.WhenAny(delayTask, signal.Task).ConfigureAwait(false);
 
             if (ReferenceEquals(winner, delayTask))
@@ -886,11 +897,13 @@ namespace System_Monitor.Services
             TimeProvider timeProvider,
             TimeSpan delay,
             CancellationToken activationToken,
-            CancellationToken lifetimeToken)
+            CancellationToken lifetimeToken,
+            Action? timerRegistered = null)
         {
             if (delay <= TimeSpan.Zero)
             {
                 await Task.Yield();
+                timerRegistered?.Invoke();
                 return;
             }
 
@@ -900,6 +913,7 @@ namespace System_Monitor.Services
                 tcs,
                 delay,
                 Timeout.InfiniteTimeSpan);
+            timerRegistered?.Invoke();
 
             using var activationRegistration = activationToken.Register(
                 static s => ((TaskCompletionSource<bool>)s!).TrySetCanceled(), tcs);
