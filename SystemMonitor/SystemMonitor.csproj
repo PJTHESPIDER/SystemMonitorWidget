@@ -63,9 +63,8 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <!--
-      Updated for .NET 11 compatibility. LibreHardwareMonitorLib 0.9.6
-      ships net8.0 assets; for .NET 11, consider LibreHardwareMonitorLib 0.10+
-      when available.
+      LibreHardwareMonitorLib 0.9.6 ships a net8.0 asset that runs on
+      net11.0; its System.Management >= 10.0.2 requirement is met by 11.0.0.
     -->
     <PackageReference Include="System.Management" Version="11.0.0" />
     <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="11.0.0" />
