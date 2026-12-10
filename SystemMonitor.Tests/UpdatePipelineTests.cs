@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
@@ -1177,9 +1178,11 @@ public sealed class SystemMetricsServiceCancellationTests
         await task;
     }
 
+    // Wall-clock deadline: Task.Delay(10) takes longer than 10 ms on Windows under load.
     private static async Task WaitForPublicationCountAsync(ConcurrentQueue<string> queue, int expectedCount)
     {
-        for (int i = 0; i < 100; i++)
+        var stopwatch = Stopwatch.StartNew();
+        while (stopwatch.Elapsed < Watchdog)
         {
             if (queue.Count >= expectedCount) return;
             await Task.Delay(10);
@@ -1189,7 +1192,8 @@ public sealed class SystemMetricsServiceCancellationTests
 
     private static async Task WaitForSnapshotCountAsync(ConcurrentQueue<MetricsSnapshot> queue, int expectedCount)
     {
-        for (int i = 0; i < 100; i++)
+        var stopwatch = Stopwatch.StartNew();
+        while (stopwatch.Elapsed < Watchdog)
         {
             if (queue.Count >= expectedCount) return;
             await Task.Delay(10);
@@ -1199,7 +1203,8 @@ public sealed class SystemMetricsServiceCancellationTests
 
     private static async Task WaitForReadCountAsync(BlockingFakeSource source, int expectedCount)
     {
-        for (int i = 0; i < 100; i++)
+        var stopwatch = Stopwatch.StartNew();
+        while (stopwatch.Elapsed < Watchdog)
         {
             if (source.ReadCount >= expectedCount) return;
             await Task.Delay(10);
