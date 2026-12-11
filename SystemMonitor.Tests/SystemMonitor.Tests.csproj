@@ -17,13 +17,13 @@
   -->
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
-    <PackageReference Include="xunit" Version="2.9.0" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
-    <PackageReference Include="coverlet.collector" Version="6.0.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageReference Include="coverlet.collector" Version="10.1.1" />
     <!-- FakeTimeProvider gives the pipeline tests virtual time, so polling
          intervals are advanced deterministically instead of slept through. -->
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="8.10.0" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <!-- Required for SystemMetricsService integration tests -->
     <PackageReference Include="System.Management" Version="10.0.2" />
     <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.0" />
