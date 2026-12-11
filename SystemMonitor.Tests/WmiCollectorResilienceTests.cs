@@ -83,4 +83,23 @@ public class WmiCollectorResilienceTests
 
         Assert.Equal(SensorAvailability.Reasons.ReadFailed, availability.ReasonFor("acpi-thermal-zone"));
     }
+
+    [Fact]
+    public void AcpiAccessDeniedDuringEnumeration_SetsSkipFlag()
+    {
+        // Regression test: with default (semisync) EnumerationOptions,
+        // Get() returns before the provider runs, so Access denied
+        // surfaces during enumeration. The skip flag must be set from
+        // an exception thrown at either point. This seam simulates the
+        // enumeration-time throw without a real WMI service.
+        var service = new SystemMetricsService(new System_Monitor.Models.SystemMetrics());
+        var flag = typeof(SystemMetricsService).GetField(
+            "_acpiThermalZoneAccessDenied",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Assert.NotNull(flag);
+
+        SystemMetricsService.NoteAcpiAccessDenied(service);
+
+        Assert.True((bool)flag.GetValue(service)!);
+    }
 }

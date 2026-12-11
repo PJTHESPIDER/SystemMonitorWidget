@@ -551,6 +551,11 @@ namespace System_Monitor.Services
             }
         }
 
+        // Records that the ACPI thermal-zone query was denied. The
+        // collector is then skipped for the rest of the process lifetime.
+        internal static void NoteAcpiAccessDenied(SystemMetricsService service) =>
+            service._acpiThermalZoneAccessDenied = true;
+
         // True when a WMI failure is an access-denied failure that will not
         // succeed on retry within this process lifetime.
         internal static bool IsAccessDenied(System.Management.ManagementException ex) =>
@@ -814,20 +819,24 @@ namespace System_Monitor.Services
                 _acpiThermalZoneState.ReportNoValue(
                     AcpiThermalZoneMetric, "°C", "MSAcpi_ThermalZoneTemperature");
 
-                ManagementObjectCollection collection;
+                List<ManagementObject> zones;
                 try
                 {
                     using var searcher = new ManagementObjectSearcher("root\\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature");
-                    collection = searcher.Get();
+                    // Materialize inside the try: with the default
+                    // (semisync) options Get() returns before the provider
+                    // runs, so Access denied surfaces during enumeration,
+                    // not at Get(). The catch must cover both.
+                    zones = searcher.Get().Cast<ManagementObject>().ToList();
                 }
                 catch (System.Management.ManagementException ex) when (IsAccessDenied(ex))
                 {
                     // Permanent for this process: log once via RunCollector
                     // (rethrow), then skip this collector on later cycles.
-                    _acpiThermalZoneAccessDenied = true;
+                    NoteAcpiAccessDenied(this);
                     throw;
                 }
-                var temps = collection.Cast<ManagementObject>()
+                var temps = zones
                     .Select(mo => TryGetDouble(mo, "CurrentTemperature"))
                     .Where(v => v.HasValue)
                     .Select(v => ThermalMath.TenthsKelvinToCelsius(v!.Value))
