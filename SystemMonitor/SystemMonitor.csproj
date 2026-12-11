@@ -61,7 +61,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <!--
       Aligned to 11.0.1 with the net11.0 target. LibreHardwareMonitorLib
       0.9.6 requires System.Management >= 10.0.2, which 11.0.1 satisfies.
