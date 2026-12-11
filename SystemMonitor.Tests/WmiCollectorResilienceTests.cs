@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Management;
 using System_Monitor.Models;
 using System_Monitor.Services;
@@ -102,4 +103,43 @@ public class WmiCollectorResilienceTests
 
         Assert.True((bool)flag.GetValue(service)!);
     }
+
+    [Fact]
+    public void AcpiEnumerationAccessDenied_SetsSkipFlagAndSkipsNextCycle()
+    {
+        // Placement regression test: the fake query's Get() succeeds and
+        // enumeration throws Access denied, mirroring semisync WMI. The
+        // production catch must cover enumeration, set the skip flag
+        // after cycle 1, and cycle 2 must not query again.
+        var service = new SystemMetricsService(new System_Monitor.Models.SystemMetrics());
+        int queries = 0;
+        service.AcpiZoneQuery = () =>
+        {
+            queries++;
+            // Simulate Get() succeeding, then enumeration throwing.
+            IEnumerable<System.Management.ManagementObject> lazy =
+                EnumerateThrowing();
+            return lazy.ToList();
+        };
+
+        service.Collect();
+        Assert.Equal(1, queries);
+
+        var flag = typeof(SystemMetricsService).GetField(
+            "_acpiThermalZoneAccessDenied",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Assert.NotNull(flag);
+        Assert.True((bool)flag.GetValue(service)!);
+
+        service.Collect();
+        Assert.Equal(1, queries);
+    }
+
+    private static System.Collections.Generic.IEnumerable<System.Management.ManagementObject> EnumerateThrowing()
+    {
+        yield return ThrowAccessDenied();
+    }
+
+    private static System.Management.ManagementObject ThrowAccessDenied() =>
+        throw new ManagementException("Access denied");
 }

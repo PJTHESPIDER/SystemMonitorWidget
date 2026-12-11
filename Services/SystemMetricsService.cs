@@ -556,6 +556,16 @@ namespace System_Monitor.Services
         internal static void NoteAcpiAccessDenied(SystemMetricsService service) =>
             service._acpiThermalZoneAccessDenied = true;
 
+        // Seam for the ACPI thermal-zone query. The default implementation
+        // runs the real WMI query and materializes the results; tests can
+        // substitute a fake whose enumeration throws, to prove the skip
+        // flag is set when Access denied surfaces during enumeration
+        // rather than at Get().
+        internal Func<List<System.Management.ManagementObject>> AcpiZoneQuery =
+            static () => new System.Management.ManagementObjectSearcher(
+                    "root\\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature")
+                .Get().Cast<System.Management.ManagementObject>().ToList();
+
         // True when a WMI failure is an access-denied failure that will not
         // succeed on retry within this process lifetime.
         internal static bool IsAccessDenied(System.Management.ManagementException ex) =>
@@ -822,12 +832,11 @@ namespace System_Monitor.Services
                 List<ManagementObject> zones;
                 try
                 {
-                    using var searcher = new ManagementObjectSearcher("root\\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature");
                     // Materialize inside the try: with the default
                     // (semisync) options Get() returns before the provider
                     // runs, so Access denied surfaces during enumeration,
                     // not at Get(). The catch must cover both.
-                    zones = searcher.Get().Cast<ManagementObject>().ToList();
+                    zones = AcpiZoneQuery();
                 }
                 catch (System.Management.ManagementException ex) when (IsAccessDenied(ex))
                 {
