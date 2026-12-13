@@ -413,11 +413,8 @@ public class WidgetMediumRefreshTests
         using var document = JsonDocument.Parse(template);
         var body = document.RootElement.GetProperty("body");
 
-        foreach (var binding in new[]
-                 {
-                     "${cpuDetailMedium}", "${gpuDetailMedium}",
-                     "${ramDetailMedium}", "${diskDetailMedium}",
-                 })
+        // Memory and Storage detail lines are single subtle TextBlocks.
+        foreach (var binding in new[] { "${ramDetailMedium}", "${diskDetailMedium}" })
         {
             var element = Descendants(body).First(e =>
                 e.ValueKind == JsonValueKind.Object
@@ -425,6 +422,25 @@ public class WidgetMediumRefreshTests
                 && text.GetString() == binding);
             Assert.Equal("Small", element.GetProperty("size").GetString());
             Assert.True(element.GetProperty("isSubtle").GetBoolean());
+        }
+
+        // CPU and GPU detail lines are RichTextBlocks whose runs are
+        // caption-size and subtle, except the temperature run, which
+        // takes the warning/attention color at its thresholds.
+        foreach (var binding in new[] { "${cpuTempMedium}", "${gpuTempMedium}" })
+        {
+            var runs = Descendants(body).Where(e =>
+                e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("text", out var text)
+                && text.GetString() == binding).ToArray();
+            Assert.Equal(3, runs.Length);
+            foreach (var run in runs)
+            {
+                Assert.Equal("Small", run.GetProperty("size").GetString());
+            }
+            Assert.Contains(runs, r => r.TryGetProperty("color", out var c) && c.GetString() == "Warning");
+            Assert.Contains(runs, r => r.TryGetProperty("color", out var c) && c.GetString() == "Attention");
+            Assert.Contains(runs, r => !r.TryGetProperty("color", out _));
         }
     }
 
@@ -465,11 +481,17 @@ public class WidgetMediumRefreshTests
 
         Assert.Equal("17%", payload.GetText(WidgetPayloadPresenter.CpuPercentMediumKey));
         Assert.Equal("i7-10875H · 2.6 GHz · 65°C", payload.GetText(WidgetPayloadPresenter.CpuDetailMediumKey));
+        Assert.Equal("i7-10875H", payload.GetText(WidgetPayloadPresenter.CpuModelMediumKey));
+        Assert.Equal("2.6 GHz", payload.GetText(WidgetPayloadPresenter.CpuClockMediumKey));
+        Assert.Equal("65°C", payload.GetText(WidgetPayloadPresenter.CpuTempMediumKey));
         Assert.Equal("17", payload.GetText(WidgetPayloadPresenter.CpuBarFilledMediumKey));
         Assert.Equal("83", payload.GetText(WidgetPayloadPresenter.CpuBarEmptyMediumKey));
 
         Assert.Equal("30%", payload.GetText(WidgetPayloadPresenter.GpuPercentMediumKey));
         Assert.Equal("3080 · 65°C · 4.0 GB / 8.0 GB", payload.GetText(WidgetPayloadPresenter.GpuDetailMediumKey));
+        Assert.Equal("3080", payload.GetText(WidgetPayloadPresenter.GpuModelMediumKey));
+        Assert.Equal("65°C", payload.GetText(WidgetPayloadPresenter.GpuTempMediumKey));
+        Assert.Equal("4.0 GB / 8.0 GB", payload.GetText(WidgetPayloadPresenter.GpuVramMediumKey));
         Assert.Equal("30", payload.GetText(WidgetPayloadPresenter.GpuBarFilledMediumKey));
         Assert.Equal("70", payload.GetText(WidgetPayloadPresenter.GpuBarEmptyMediumKey));
 
@@ -494,6 +516,8 @@ public class WidgetMediumRefreshTests
 
         Assert.Equal("30%", payload.GetText(WidgetPayloadPresenter.GpuPercentMediumKey));
         Assert.Equal("3080 · — · — / —", payload.GetText(WidgetPayloadPresenter.GpuDetailMediumKey));
+        Assert.Equal("—", payload.GetText(WidgetPayloadPresenter.GpuTempMediumKey));
+        Assert.Equal("— / —", payload.GetText(WidgetPayloadPresenter.GpuVramMediumKey));
         Assert.False(payload.GetFlag(WidgetPayloadPresenter.GpuTempWarningMediumKey));
         Assert.False(payload.GetFlag(WidgetPayloadPresenter.GpuTempAttentionMediumKey));
 
