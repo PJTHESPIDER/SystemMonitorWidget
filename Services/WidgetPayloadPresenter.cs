@@ -214,6 +214,9 @@ namespace System_Monitor.Services
 
         public const string CpuPercentMediumKey = "cpuPercentMedium";
         public const string CpuDetailMediumKey = "cpuDetailMedium";
+        public const string CpuModelMediumKey = "cpuModelMedium";
+        public const string CpuClockMediumKey = "cpuClockMedium";
+        public const string CpuTempMediumKey = "cpuTempMedium";
         public const string CpuBarFilledMediumKey = "cpuBarFilledMedium";
         public const string CpuBarEmptyMediumKey = "cpuBarEmptyMedium";
         public const string CpuPercentWarningMediumKey = "cpuPercentWarningMedium";
@@ -223,6 +226,9 @@ namespace System_Monitor.Services
 
         public const string GpuPercentMediumKey = "gpuPercentMedium";
         public const string GpuDetailMediumKey = "gpuDetailMedium";
+        public const string GpuModelMediumKey = "gpuModelMedium";
+        public const string GpuTempMediumKey = "gpuTempMedium";
+        public const string GpuVramMediumKey = "gpuVramMedium";
         public const string GpuBarFilledMediumKey = "gpuBarFilledMedium";
         public const string GpuBarEmptyMediumKey = "gpuBarEmptyMedium";
         public const string GpuPercentWarningMediumKey = "gpuPercentWarningMedium";
@@ -263,8 +269,8 @@ namespace System_Monitor.Services
             CpuTempAvailabilityReasonKey,
             PawnIoPromptTextKey,
             CpuTemperatureHelperStatusKey,
-            CpuPercentMediumKey, CpuDetailMediumKey, CpuBarFilledMediumKey, CpuBarEmptyMediumKey,
-            GpuPercentMediumKey, GpuDetailMediumKey, GpuBarFilledMediumKey, GpuBarEmptyMediumKey,
+            CpuPercentMediumKey, CpuDetailMediumKey, CpuModelMediumKey, CpuClockMediumKey, CpuTempMediumKey, CpuBarFilledMediumKey, CpuBarEmptyMediumKey,
+            GpuPercentMediumKey, GpuDetailMediumKey, GpuModelMediumKey, GpuTempMediumKey, GpuVramMediumKey, GpuBarFilledMediumKey, GpuBarEmptyMediumKey,
             RamPercentMediumKey, RamDetailMediumKey, RamBarFilledMediumKey, RamBarEmptyMediumKey,
             DiskPercentMediumKey, DiskDetailMediumKey, DiskBarFilledMediumKey, DiskBarEmptyMediumKey,
         };
@@ -427,6 +433,9 @@ namespace System_Monitor.Services
                 text[CpuNameCompactKey],
                 UsableValueAt(snapshot.CpuClockMHz, now),
                 cpuTempValue);
+            text[CpuModelMediumKey] = FormatModelMedium(text[CpuNameCompactKey]);
+            text[CpuClockMediumKey] = FormatClockGhz(UsableValueAt(snapshot.CpuClockMHz, now));
+            text[CpuTempMediumKey] = FormatTemperatureWhole(cpuTempValue);
 
             // The "Show CPU temperature" per-widget preference gates whether
             // the CPU temperature row is rendered. The temperature value is
@@ -535,6 +544,11 @@ namespace System_Monitor.Services
             text[GpuDetailMediumKey] = FormatGpuDetailMedium(
                 text[GpuNameCompactKey],
                 gpuTempValue,
+                UsableValueAt(gpuVramUsed.Measurement, now),
+                UsableValueAt(gpuVramTotal.Measurement, now));
+            text[GpuModelMediumKey] = FormatModelMedium(text[GpuNameCompactKey]);
+            text[GpuTempMediumKey] = FormatTemperatureWhole(gpuTempValue);
+            text[GpuVramMediumKey] = FormatVramMedium(
                 UsableValueAt(gpuVramUsed.Measurement, now),
                 UsableValueAt(gpuVramTotal.Measurement, now));
 
@@ -902,10 +916,16 @@ namespace System_Monitor.Services
             // warning or attention color is applied to missing data.
             text[CpuPercentMediumKey] = MediumNotAvailable;
             text[CpuDetailMediumKey] = MediumNotAvailable;
+            text[CpuModelMediumKey] = MediumNotAvailable;
+            text[CpuClockMediumKey] = MediumNotAvailable;
+            text[CpuTempMediumKey] = MediumNotAvailable;
             text[CpuBarFilledMediumKey] = "0";
             text[CpuBarEmptyMediumKey] = "100";
             text[GpuPercentMediumKey] = MediumNotAvailable;
             text[GpuDetailMediumKey] = MediumNotAvailable;
+            text[GpuModelMediumKey] = MediumNotAvailable;
+            text[GpuTempMediumKey] = MediumNotAvailable;
+            text[GpuVramMediumKey] = MediumNotAvailable;
             text[GpuBarFilledMediumKey] = "0";
             text[GpuBarEmptyMediumKey] = "100";
             text[RamPercentMediumKey] = MediumNotAvailable;
@@ -1859,17 +1879,28 @@ namespace System_Monitor.Services
         }
 
         /// <summary>
+        /// A device model for a detail-line part: the trimmed name, or the
+        /// not-available marker when there is no name to show.
+        /// </summary>
+        internal static string FormatModelMedium(string? model) =>
+            string.IsNullOrWhiteSpace(model) || model == NotAvailable
+                ? MediumNotAvailable
+                : model.Trim();
+
+        /// <summary>
+        /// The VRAM used / total part of the GPU detail line, in GB with
+        /// one decimal. A missing part is shown as an em dash.
+        /// </summary>
+        internal static string FormatVramMedium(double? usedBytes, double? totalBytes) =>
+            $"{FormatCapacityOneDecimal(usedBytes, "GB")} / {FormatCapacityOneDecimal(totalBytes, "GB")}";
+
+        /// <summary>
         /// The CPU detail line for the refreshed Medium card: model,
         /// clock in GHz, temperature. A missing part is shown as an em
         /// dash; the line is never empty.
         /// </summary>
-        internal static string FormatCpuDetailMedium(string? model, double? clockMHz, double? temperatureC)
-        {
-            var modelText = string.IsNullOrWhiteSpace(model) || model == NotAvailable
-                ? MediumNotAvailable
-                : model.Trim();
-            return $"{modelText} · {FormatClockGhz(clockMHz)} · {FormatTemperatureWhole(temperatureC)}";
-        }
+        internal static string FormatCpuDetailMedium(string? model, double? clockMHz, double? temperatureC) =>
+            $"{FormatModelMedium(model)} · {FormatClockGhz(clockMHz)} · {FormatTemperatureWhole(temperatureC)}";
 
         /// <summary>
         /// The GPU detail line for the refreshed Medium card: model,
@@ -1880,14 +1911,8 @@ namespace System_Monitor.Services
             string? model,
             double? temperatureC,
             double? vramUsedBytes,
-            double? vramTotalBytes)
-        {
-            var modelText = string.IsNullOrWhiteSpace(model) || model == NotAvailable
-                ? MediumNotAvailable
-                : model.Trim();
-            var vram = $"{FormatCapacityOneDecimal(vramUsedBytes, "GB")} / {FormatCapacityOneDecimal(vramTotalBytes, "GB")}";
-            return $"{modelText} · {FormatTemperatureWhole(temperatureC)} · {vram}";
-        }
+            double? vramTotalBytes) =>
+            $"{FormatModelMedium(model)} · {FormatTemperatureWhole(temperatureC)} · {FormatVramMedium(vramUsedBytes, vramTotalBytes)}";
 
         /// <summary>
         /// A used / total detail line in the given unit with one decimal,

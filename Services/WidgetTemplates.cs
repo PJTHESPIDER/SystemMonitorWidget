@@ -426,7 +426,19 @@ namespace System_Monitor.Services
                     }
                   ]
                 },
-                { "type": "TextBlock", "text": "${cpuDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "Small", "wrap": true }
+                {
+                  "type": "RichTextBlock",
+                  "spacing": "Small",
+                  "inlines": [
+                    { "type": "TextRun", "text": "${cpuModelMedium}", "size": "Small", "isSubtle": true },
+                    { "type": "TextRun", "text": " · ", "size": "Small", "isSubtle": true },
+                    { "type": "TextRun", "text": "${cpuClockMedium}", "size": "Small", "isSubtle": true },
+                    { "type": "TextRun", "text": " · ", "size": "Small", "isSubtle": true },
+                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${cpuTempAttentionMedium == false && cpuTempWarningMedium == false}" },
+                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${cpuTempWarningMedium && cpuTempAttentionMedium == false}" },
+                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${cpuTempAttentionMedium}" }
+                  ]
+                }
               ]
             },
             {
@@ -495,7 +507,19 @@ namespace System_Monitor.Services
                     }
                   ]
                 },
-                { "type": "TextBlock", "text": "${gpuDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "Small", "wrap": true }
+                {
+                  "type": "RichTextBlock",
+                  "spacing": "Small",
+                  "inlines": [
+                    { "type": "TextRun", "text": "${gpuModelMedium}", "size": "Small", "isSubtle": true },
+                    { "type": "TextRun", "text": " · ", "size": "Small", "isSubtle": true },
+                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${gpuTempAttentionMedium == false && gpuTempWarningMedium == false}" },
+                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${gpuTempWarningMedium && gpuTempAttentionMedium == false}" },
+                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${gpuTempAttentionMedium}" },
+                    { "type": "TextRun", "text": " · ", "size": "Small", "isSubtle": true },
+                    { "type": "TextRun", "text": "${gpuVramMedium}", "size": "Small", "isSubtle": true }
+                  ]
+                }
               ],
               "$when": "${gpuSectionPresent}"
             },
