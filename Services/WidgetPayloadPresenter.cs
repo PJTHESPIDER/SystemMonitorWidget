@@ -53,6 +53,13 @@ namespace System_Monitor.Services
         /// <summary>Shown in place of a value that could not be read.</summary>
         public const string NotAvailable = "N/A";
 
+        /// <summary>
+        /// Shown in place of a value that could not be read on the refreshed
+        /// Medium card. The Medium layout uses an em dash rather than "N/A"
+        /// so a missing figure reads as an absence, not as a label.
+        /// </summary>
+        public const string MediumNotAvailable = "—";
+
         /// <summary>Shown for a value that is known but older than the current sample.</summary>
         public const string StaleMarker = "stale";
 
@@ -199,6 +206,44 @@ namespace System_Monitor.Services
         public const string CpuTemperatureHelperStatusVisibleKey = "cpuTemperatureHelperStatusVisible";
         public const string CpuTemperatureHelperEnableActionVisibleKey = "cpuTemperatureHelperEnableActionVisible";
 
+        // --- Refreshed Medium card keys -----------------------------------
+        // The Medium layout binds these names. They carry the whole-number
+        // percentages, the one-decimal detail lines and the bar weights the
+        // refreshed card needs. The Small and Large layouts keep binding
+        // the original keys above, so their text is unchanged.
+
+        public const string CpuPercentMediumKey = "cpuPercentMedium";
+        public const string CpuDetailMediumKey = "cpuDetailMedium";
+        public const string CpuBarFilledMediumKey = "cpuBarFilledMedium";
+        public const string CpuBarEmptyMediumKey = "cpuBarEmptyMedium";
+        public const string CpuPercentWarningMediumKey = "cpuPercentWarningMedium";
+        public const string CpuPercentAttentionMediumKey = "cpuPercentAttentionMedium";
+        public const string CpuTempWarningMediumKey = "cpuTempWarningMedium";
+        public const string CpuTempAttentionMediumKey = "cpuTempAttentionMedium";
+
+        public const string GpuPercentMediumKey = "gpuPercentMedium";
+        public const string GpuDetailMediumKey = "gpuDetailMedium";
+        public const string GpuBarFilledMediumKey = "gpuBarFilledMedium";
+        public const string GpuBarEmptyMediumKey = "gpuBarEmptyMedium";
+        public const string GpuPercentWarningMediumKey = "gpuPercentWarningMedium";
+        public const string GpuPercentAttentionMediumKey = "gpuPercentAttentionMedium";
+        public const string GpuTempWarningMediumKey = "gpuTempWarningMedium";
+        public const string GpuTempAttentionMediumKey = "gpuTempAttentionMedium";
+
+        public const string RamPercentMediumKey = "ramPercentMedium";
+        public const string RamDetailMediumKey = "ramDetailMedium";
+        public const string RamBarFilledMediumKey = "ramBarFilledMedium";
+        public const string RamBarEmptyMediumKey = "ramBarEmptyMedium";
+        public const string RamPercentWarningMediumKey = "ramPercentWarningMedium";
+        public const string RamPercentAttentionMediumKey = "ramPercentAttentionMedium";
+
+        public const string DiskPercentMediumKey = "diskPercentMedium";
+        public const string DiskDetailMediumKey = "diskDetailMedium";
+        public const string DiskBarFilledMediumKey = "diskBarFilledMedium";
+        public const string DiskBarEmptyMediumKey = "diskBarEmptyMedium";
+        public const string DiskPercentWarningMediumKey = "diskPercentWarningMedium";
+        public const string DiskPercentAttentionMediumKey = "diskPercentAttentionMedium";
+
         /// <summary>
         /// Every text key the payload produces. The templates bind against
         /// exactly these names.
@@ -218,6 +263,10 @@ namespace System_Monitor.Services
             CpuTempAvailabilityReasonKey,
             PawnIoPromptTextKey,
             CpuTemperatureHelperStatusKey,
+            CpuPercentMediumKey, CpuDetailMediumKey, CpuBarFilledMediumKey, CpuBarEmptyMediumKey,
+            GpuPercentMediumKey, GpuDetailMediumKey, GpuBarFilledMediumKey, GpuBarEmptyMediumKey,
+            RamPercentMediumKey, RamDetailMediumKey, RamBarFilledMediumKey, RamBarEmptyMediumKey,
+            DiskPercentMediumKey, DiskDetailMediumKey, DiskBarFilledMediumKey, DiskBarEmptyMediumKey,
         };
 
         /// <summary>
@@ -269,6 +318,12 @@ namespace System_Monitor.Services
             PawnIoInstalledNoticeVisibleKey,
             CpuTemperatureHelperStatusVisibleKey,
             CpuTemperatureHelperEnableActionVisibleKey,
+            CpuPercentWarningMediumKey, CpuPercentAttentionMediumKey,
+            CpuTempWarningMediumKey, CpuTempAttentionMediumKey,
+            GpuPercentWarningMediumKey, GpuPercentAttentionMediumKey,
+            GpuTempWarningMediumKey, GpuTempAttentionMediumKey,
+            RamPercentWarningMediumKey, RamPercentAttentionMediumKey,
+            DiskPercentWarningMediumKey, DiskPercentAttentionMediumKey,
         };
 
         /// <summary>
@@ -355,6 +410,23 @@ namespace System_Monitor.Services
             text[CpuNameKey] = FormatDeviceName(cpuDevice?.DisplayName);
             text[CpuVendorKey] = FormatVendor(cpuDevice?.Vendor);
             text[CpuNameCompactKey] = NormalizeHardwareName(cpuDevice?.DisplayName);
+
+            // Refreshed Medium card: whole-number percentage, bar weights,
+            // threshold flags and the detail line (model, clock, temp).
+            var cpuPercent = UsableValueAt(snapshot.CpuLoadPercent, now);
+            text[CpuPercentMediumKey] = FormatPercentWhole(cpuPercent);
+            var (cpuFilled, cpuEmpty) = BarWeights(cpuPercent);
+            text[CpuBarFilledMediumKey] = cpuFilled.ToString(CultureInfo.InvariantCulture);
+            text[CpuBarEmptyMediumKey] = cpuEmpty.ToString(CultureInfo.InvariantCulture);
+            flags[CpuPercentWarningMediumKey] = IsAtOrAbove(cpuPercent, 90.0);
+            flags[CpuPercentAttentionMediumKey] = IsAtOrAbove(cpuPercent, 95.0);
+            var cpuTempValue = UsableValueAt(snapshot.CpuTemperatureC, now);
+            flags[CpuTempWarningMediumKey] = IsAtOrAbove(cpuTempValue, 80.0);
+            flags[CpuTempAttentionMediumKey] = IsAtOrAbove(cpuTempValue, 90.0);
+            text[CpuDetailMediumKey] = FormatCpuDetailMedium(
+                text[CpuNameCompactKey],
+                UsableValueAt(snapshot.CpuClockMHz, now),
+                cpuTempValue);
 
             // The "Show CPU temperature" per-widget preference gates whether
             // the CPU temperature row is rendered. The temperature value is
@@ -448,6 +520,24 @@ namespace System_Monitor.Services
             text[GpuKey] = FormatAtTime(gpuLoad, ByteFormatter.FormatPercent, now);
             text[GpuTempKey] = FormatAtTime(gpuTemp, ByteFormatter.FormatTemperature, now);
 
+            // Refreshed Medium card: whole-number percentage, bar weights,
+            // threshold flags and the detail line (model, temp, VRAM).
+            var gpuPercent = UsableValueAt(gpuLoad, now);
+            text[GpuPercentMediumKey] = FormatPercentWhole(gpuPercent);
+            var (gpuFilled, gpuEmpty) = BarWeights(gpuPercent);
+            text[GpuBarFilledMediumKey] = gpuFilled.ToString(CultureInfo.InvariantCulture);
+            text[GpuBarEmptyMediumKey] = gpuEmpty.ToString(CultureInfo.InvariantCulture);
+            flags[GpuPercentWarningMediumKey] = IsAtOrAbove(gpuPercent, 90.0);
+            flags[GpuPercentAttentionMediumKey] = IsAtOrAbove(gpuPercent, 95.0);
+            var gpuTempValue = UsableValueAt(gpuTemp, now);
+            flags[GpuTempWarningMediumKey] = IsAtOrAbove(gpuTempValue, 80.0);
+            flags[GpuTempAttentionMediumKey] = IsAtOrAbove(gpuTempValue, 90.0);
+            text[GpuDetailMediumKey] = FormatGpuDetailMedium(
+                text[GpuNameCompactKey],
+                gpuTempValue,
+                UsableValueAt(gpuVramUsed.Measurement, now),
+                UsableValueAt(gpuVramTotal.Measurement, now));
+
             // The memory label and the memory figures are resolved
             // together, because the label is a claim about the same
             // readings the figures are drawn from. A label that outlived
@@ -512,6 +602,20 @@ namespace System_Monitor.Services
                 snapshot.RamTotalBytes,
                 now);
 
+            // Refreshed Medium card: whole-number percentage, bar weights,
+            // threshold flags and the used/total detail line in GB.
+            var ramPercent = UsableValueAt(snapshot.RamPercent, now);
+            text[RamPercentMediumKey] = FormatPercentWhole(ramPercent);
+            var (ramFilled, ramEmpty) = BarWeights(ramPercent);
+            text[RamBarFilledMediumKey] = ramFilled.ToString(CultureInfo.InvariantCulture);
+            text[RamBarEmptyMediumKey] = ramEmpty.ToString(CultureInfo.InvariantCulture);
+            flags[RamPercentWarningMediumKey] = IsAtOrAbove(ramPercent, 90.0);
+            flags[RamPercentAttentionMediumKey] = IsAtOrAbove(ramPercent, 95.0);
+            text[RamDetailMediumKey] = FormatCapacityDetailMedium(
+                UsableValueAt(snapshot.RamUsedBytes, now),
+                UsableValueAt(snapshot.RamTotalBytes, now),
+                "GB");
+
             // --- Disk --------------------------------------------------------
             text[DiskKey] = FormatUsage(snapshot.DiskUsedBytes, snapshot.DiskTotalBytes, snapshot.DiskPercent);
             text[DiskUsedKey] = FormatBytesValue(snapshot.DiskUsedBytes);
@@ -523,6 +627,20 @@ namespace System_Monitor.Services
                 snapshot.DiskUsedBytes,
                 snapshot.DiskTotalBytes,
                 now);
+
+            // Refreshed Medium card: whole-number percentage, bar weights,
+            // threshold flags and the used/total detail line in TB.
+            var diskPercent = UsableValueAt(snapshot.DiskPercent, now);
+            text[DiskPercentMediumKey] = FormatPercentWhole(diskPercent);
+            var (diskFilled, diskEmpty) = BarWeights(diskPercent);
+            text[DiskBarFilledMediumKey] = diskFilled.ToString(CultureInfo.InvariantCulture);
+            text[DiskBarEmptyMediumKey] = diskEmpty.ToString(CultureInfo.InvariantCulture);
+            flags[DiskPercentWarningMediumKey] = IsAtOrAbove(diskPercent, 90.0);
+            flags[DiskPercentAttentionMediumKey] = IsAtOrAbove(diskPercent, 95.0);
+            text[DiskDetailMediumKey] = FormatCapacityDetailMedium(
+                UsableValueAt(snapshot.DiskUsedBytes, now),
+                UsableValueAt(snapshot.DiskTotalBytes, now),
+                "TB");
 
             // --- Network -----------------------------------------------------
             text[NetDownKey] = FormatNetworkSpeed(snapshot.NetworkDownloadBytesPerSec, now);
@@ -777,6 +895,27 @@ namespace System_Monitor.Services
             text[GpuMemoryCapacityCompactKey] = NotAvailable;
             text[RamCapacityCompactKey] = NotAvailable;
             text[DiskCapacityCompactKey] = NotAvailable;
+
+            // Refreshed Medium card with no snapshot: every figure is
+            // unavailable, shown as an em dash, with an empty bar. The
+            // threshold flags stay false (initialized above), so no
+            // warning or attention color is applied to missing data.
+            text[CpuPercentMediumKey] = MediumNotAvailable;
+            text[CpuDetailMediumKey] = MediumNotAvailable;
+            text[CpuBarFilledMediumKey] = "0";
+            text[CpuBarEmptyMediumKey] = "100";
+            text[GpuPercentMediumKey] = MediumNotAvailable;
+            text[GpuDetailMediumKey] = MediumNotAvailable;
+            text[GpuBarFilledMediumKey] = "0";
+            text[GpuBarEmptyMediumKey] = "100";
+            text[RamPercentMediumKey] = MediumNotAvailable;
+            text[RamDetailMediumKey] = MediumNotAvailable;
+            text[RamBarFilledMediumKey] = "0";
+            text[RamBarEmptyMediumKey] = "100";
+            text[DiskPercentMediumKey] = MediumNotAvailable;
+            text[DiskDetailMediumKey] = MediumNotAvailable;
+            text[DiskBarFilledMediumKey] = "0";
+            text[DiskBarEmptyMediumKey] = "100";
 
             // CPU temperature setup defaults: when no snapshot is present the
             // setup status is empty and no setup flags are raised. The
@@ -1606,6 +1745,157 @@ namespace System_Monitor.Services
             // Fallback for any future status
             return GetDependencyAbsentReason(installationState);
         }
+
+        // ------------------------------------------------------------------
+        // Refreshed Medium card formatting
+        //
+        // The Medium layout shows whole-number percentages and
+        // temperatures, one-decimal capacities and clock rates, and an em
+        // dash for a value that is not available. These helpers are the
+        // only place those rules live; the Small and Large layouts keep
+        // their existing one-decimal formatting.
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// The value of a measurement that may be shown on the refreshed
+        /// Medium card, or null when it may not. A measurement is usable
+        /// only when it is Available, carries a finite value, and is not
+        /// older than the stale threshold at presentation time. A missing
+        /// value is never replaced with zero.
+        /// </summary>
+        internal static double? UsableValueAt(Measurement? measurement, DateTimeOffset now)
+        {
+            if (measurement is null
+                || measurement.Status != MeasurementStatus.Available
+                || !measurement.Value.HasValue)
+            {
+                return null;
+            }
+
+            var value = measurement.Value.Value;
+            if (!double.IsFinite(value))
+                return null;
+
+            if (measurement.LastSuccessfulUpdate.HasValue
+                && now - measurement.LastSuccessfulUpdate.Value > StaleThreshold)
+            {
+                return null;
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// Formats a percentage as a whole number ("17%"), or the
+        /// not-available marker when the value is missing.
+        /// </summary>
+        internal static string FormatPercentWhole(double? value) =>
+            value.HasValue
+                ? $"{Math.Round(value.Value, 0, MidpointRounding.AwayFromZero).ToString("F0", CultureInfo.InvariantCulture)}%"
+                : MediumNotAvailable;
+
+        /// <summary>
+        /// Formats a temperature as a whole number ("65°C"), or the
+        /// not-available marker when the value is missing.
+        /// </summary>
+        internal static string FormatTemperatureWhole(double? value) =>
+            value.HasValue
+                ? $"{Math.Round(value.Value, 0, MidpointRounding.AwayFromZero).ToString("F0", CultureInfo.InvariantCulture)}°C"
+                : MediumNotAvailable;
+
+        /// <summary>
+        /// Formats a clock rate in gigahertz with one decimal ("2.6 GHz"),
+        /// or the not-available marker when the value is missing.
+        /// </summary>
+        internal static string FormatClockGhz(double? megahertz) =>
+            megahertz.HasValue
+                ? $"{(megahertz.Value / 1000.0).ToString("F1", CultureInfo.InvariantCulture)} GHz"
+                : MediumNotAvailable;
+
+        /// <summary>
+        /// Formats a byte count in the given unit with one decimal
+        /// ("8.0 GB", "1.5 TB"), or the not-available marker when the
+        /// value is missing.
+        /// </summary>
+        internal static string FormatCapacityOneDecimal(double? bytes, string unit)
+        {
+            if (!bytes.HasValue)
+                return MediumNotAvailable;
+
+            var divisor = unit switch
+            {
+                "TB" => 1024.0 * 1024 * 1024 * 1024,
+                "GB" => 1024.0 * 1024 * 1024,
+                _ => 1.0,
+            };
+
+            return $"{(bytes.Value / divisor).ToString("F1", CultureInfo.InvariantCulture)} {unit}";
+        }
+
+        /// <summary>
+        /// True when a value is present and at or above the threshold.
+        /// A missing value is never at or above any threshold, so missing
+        /// data never takes a warning or attention color.
+        /// </summary>
+        internal static bool IsAtOrAbove(double? value, double threshold) =>
+            value.HasValue && value.Value >= threshold;
+
+        /// <summary>
+        /// The filled and empty weights for a usage bar. The percentage is
+        /// clamped to 0–100 and rounded to a whole number; a missing value
+        /// fills nothing. Neither weight is ever zero, so the two-column
+        /// bar never carries an empty or zero-weight column: 0% is 1/99
+        /// and 100% is 99/1.
+        /// </summary>
+        internal static (int Filled, int Empty) BarWeights(double? percent)
+        {
+            if (!percent.HasValue || !double.IsFinite(percent.Value))
+                return (1, 99);
+
+            var clamped = Math.Clamp(percent.Value, 0.0, 100.0);
+            var filled = (int)Math.Round(clamped, 0, MidpointRounding.AwayFromZero);
+            filled = Math.Clamp(filled, 1, 99);
+            return (filled, 100 - filled);
+        }
+
+        /// <summary>
+        /// The CPU detail line for the refreshed Medium card: model,
+        /// clock in GHz, temperature. A missing part is shown as an em
+        /// dash; the line is never empty.
+        /// </summary>
+        internal static string FormatCpuDetailMedium(string? model, double? clockMHz, double? temperatureC)
+        {
+            var modelText = string.IsNullOrWhiteSpace(model) || model == NotAvailable
+                ? MediumNotAvailable
+                : model.Trim();
+            return $"{modelText} · {FormatClockGhz(clockMHz)} · {FormatTemperatureWhole(temperatureC)}";
+        }
+
+        /// <summary>
+        /// The GPU detail line for the refreshed Medium card: model,
+        /// temperature, VRAM used / total. A missing part is shown as an
+        /// em dash; the line is never empty.
+        /// </summary>
+        internal static string FormatGpuDetailMedium(
+            string? model,
+            double? temperatureC,
+            double? vramUsedBytes,
+            double? vramTotalBytes)
+        {
+            var modelText = string.IsNullOrWhiteSpace(model) || model == NotAvailable
+                ? MediumNotAvailable
+                : model.Trim();
+            var vram = $"{FormatCapacityOneDecimal(vramUsedBytes, "GB")} / {FormatCapacityOneDecimal(vramTotalBytes, "GB")}";
+            return $"{modelText} · {FormatTemperatureWhole(temperatureC)} · {vram}";
+        }
+
+        /// <summary>
+        /// A used / total detail line in the given unit with one decimal,
+        /// for the Memory (GB) and Storage (TB) rows. A missing part is
+        /// shown as an em dash.
+        /// </summary>
+        internal static string FormatCapacityDetailMedium(double? usedBytes, double? totalBytes, string unit) =>
+            $"{FormatCapacityOneDecimal(usedBytes, unit)} / {FormatCapacityOneDecimal(totalBytes, unit)}";
 
         /// <summary>
         /// Returns the appropriate "dependency absent" reason based on installation state.
