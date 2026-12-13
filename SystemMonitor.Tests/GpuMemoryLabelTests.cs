@@ -468,11 +468,10 @@ public class GpuMemoryLabelTests
     // =====================================================================
 
     [Theory]
-    [InlineData(WidgetLayoutSize.Medium, "gpuVramLabelCompact")]
     [InlineData(WidgetLayoutSize.Large, "gpuVramLabel")]
     public void EveryProductionSize_BindsAMemoryLabel(WidgetLayoutSize size, string expectedKey)
     {
-        // The roomier layouts bind the heading from the payload, so the
+        // The roomier layout binds the heading from the payload, so the
         // heading on screen is the one the payload resolved for the device
         // being presented.
         //
@@ -482,7 +481,10 @@ public class GpuMemoryLabelTests
         // nothing about the memory pool, so it needs no heading to keep
         // the claim honest.
         //
-        // Medium uses the compact label, Large uses the full label.
+        // The refreshed Medium layout binds no memory heading either: its
+        // GPU detail line shows the used/total figures without naming a
+        // pool, so it makes no claim the heading would need to keep
+        // honest. Large uses the full label.
         var template = WidgetTemplates.BuildTemplate(size);
 
         var referenced = TemplateBindings.ExtractPropertyNames(template);
@@ -521,7 +523,6 @@ public class GpuMemoryLabelTests
     }
 
     [Theory]
-    [InlineData(WidgetLayoutSize.Medium, "gpuVramLabelCompact", "VRAM")]
     [InlineData(WidgetLayoutSize.Large, "gpuVramLabel", "VRAM")]
     public void EveryProductionSize_RendersTheLabelFromThePayload(
         WidgetLayoutSize size,

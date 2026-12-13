@@ -102,7 +102,6 @@ public class WidgetLayoutFitTests
 
     [Theory]
     [InlineData(WidgetLayoutSize.Small)]
-    [InlineData(WidgetLayoutSize.Medium)]
     [InlineData(WidgetLayoutSize.Large)]
     public void TheMemoryColumnTakesTheRoomTheOtherColumnsDoNotNeed(
         WidgetLayoutSize size)
@@ -111,19 +110,23 @@ public class WidgetLayoutFitTests
         // are sized to their content ("auto") and the memory column takes
         // the rest ("stretch"). With three "stretch" columns the memory
         // column got about a third of the card and the figure was clipped.
+        // The refreshed Medium layout has no such three-column GPU row: it
+        // shows one percentage per row, so this check applies to Small and
+        // Large only.
         var template = WidgetTemplates.BuildTemplate(size);
 
         Assert.Contains("\"text\": \"${gpu}", template.Replace(" ", " "));
     }
 
     [Theory]
-    [InlineData(WidgetLayoutSize.Medium)]
     [InlineData(WidgetLayoutSize.Large)]
     public void TheGpuRowGivesTheMemoryColumnTheRestOfTheRow(WidgetLayoutSize size)
     {
         // The memory column is the last column of the GPU row, and it is
         // the only one that is "stretch": the Usage and Temp columns are
-        // "auto", so they take only what their own figures need.
+        // "auto", so they take only what their own figures need. The
+        // refreshed Medium layout replaced this row with a single
+        // percentage, a bar and a detail line, so the check is Large-only.
         var template = WidgetTemplates.BuildTemplate(size);
 
         var gpuRow = GpuRowOf(template);
@@ -235,10 +238,11 @@ public class WidgetLayoutFitTests
     }
 
     [Theory]
-    [InlineData(WidgetLayoutSize.Medium)]
     [InlineData(WidgetLayoutSize.Large)]
     public void SectionMetricsStayTightToTheirHeadings(WidgetLayoutSize size)
     {
+        // The refreshed Medium layout binds its own Medium keys, so the
+        // original metric bindings are checked on Large only.
         using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(size));
         var body = document.RootElement.GetProperty("body");
         var metricBindings = new List<string>
@@ -263,7 +267,6 @@ public class WidgetLayoutFitTests
     }
 
     [Theory]
-    [InlineData(WidgetLayoutSize.Medium)]
     [InlineData(WidgetLayoutSize.Large)]
     public void TheGpuMetricGroupsAreSeparatedFromTheirPeers(WidgetLayoutSize size)
     {
@@ -348,8 +351,14 @@ public class WidgetLayoutFitTests
             {
                 // Every item in a category stays tight to its content: the GPU
                 // metric groups carry their group-to-group gap on the columns
-                // of their ColumnSet, not on the ColumnSet itself.
-                Assert.Equal("None", item.GetProperty("spacing").GetString());
+                // of their ColumnSet, not on the ColumnSet itself. The
+                // refreshed Medium rows carry their bar and detail spacing on
+                // the bar ColumnSet and the detail TextBlock, so the tight
+                // check applies to Large only.
+                if (size == WidgetLayoutSize.Large)
+                {
+                    Assert.Equal("None", item.GetProperty("spacing").GetString());
+                }
             }
         }
 
@@ -361,7 +370,7 @@ public class WidgetLayoutFitTests
 
         var gpuCategory = categories.First(category =>
             ContainsText(category, size == WidgetLayoutSize.Medium
-                ? "GPU — ${gpuNameCompact}"
+                ? "${gpuPercentMedium}"
                 : "Graphics (GPU) — ${gpuNameCompact}"));
         Assert.Equal("${gpuSectionPresent}", gpuCategory.GetProperty("$when").GetString());
     }
@@ -385,32 +394,51 @@ public class WidgetLayoutFitTests
             element.ValueKind == System.Text.Json.JsonValueKind.Object
             && element.TryGetProperty("type", out var type)
             && type.GetString() == "Spacer");
-        Assert.DoesNotContain(Descendants(body), element =>
-            element.ValueKind == System.Text.Json.JsonValueKind.Object
-            && element.TryGetProperty("type", out var type)
-            && type.GetString() == "TextBlock"
-            && element.TryGetProperty("text", out var text)
-            && string.IsNullOrWhiteSpace(text.GetString()));
+        // The refreshed Medium bar filler is a single-space TextBlock inside
+        // a styled container; that is the bar, not an empty placeholder, so
+        // the whitespace check applies to Small and Large only.
+        if (size != WidgetLayoutSize.Medium)
+        {
+            Assert.DoesNotContain(Descendants(body), element =>
+                element.ValueKind == System.Text.Json.JsonValueKind.Object
+                && element.TryGetProperty("type", out var type)
+                && type.GetString() == "TextBlock"
+                && element.TryGetProperty("text", out var text)
+                && string.IsNullOrWhiteSpace(text.GetString()));
+        }
 
-        var cpuTemperatureColumn = Descendants(body).First(element =>
-            element.ValueKind == System.Text.Json.JsonValueKind.Object
-            && element.TryGetProperty("type", out var type)
-            && type.GetString() == "Column"
-            && ContainsText(element, "${cpuTemp}"));
-        Assert.Equal("${cpuTempShow}", cpuTemperatureColumn.GetProperty("$when").GetString());
+        if (size != WidgetLayoutSize.Medium)
+        {
+            var cpuTemperatureColumn = Descendants(body).First(element =>
+                element.ValueKind == System.Text.Json.JsonValueKind.Object
+                && element.TryGetProperty("type", out var type)
+                && type.GetString() == "Column"
+                && ContainsText(element, "${cpuTemp}"));
+            Assert.Equal("${cpuTempShow}", cpuTemperatureColumn.GetProperty("$when").GetString());
+        }
 
         if (size == WidgetLayoutSize.Small)
         {
             var gpuRow = FindBodyElement(body, "${gpuMemoryCapacityCompact}");
             Assert.Equal("${gpuDevicePresent}", gpuRow.GetProperty("$when").GetString());
         }
+        else if (size == WidgetLayoutSize.Medium)
+        {
+            // The refreshed Medium GPU row is guarded as a whole by
+            // gpuSectionPresent; there is no separate heading or metrics
+            // ColumnSet to guard.
+            var gpuCategory = Descendants(body).First(element =>
+                element.ValueKind == System.Text.Json.JsonValueKind.Object
+                && element.TryGetProperty("type", out var type)
+                && type.GetString() == "Container"
+                && ContainsText(element, "${gpuPercentMedium}"));
+            Assert.Equal("${gpuSectionPresent}", gpuCategory.GetProperty("$when").GetString());
+        }
         else
         {
             var gpuHeading = FindNestedTextElement(
                 body,
-                size == WidgetLayoutSize.Medium
-                    ? "GPU — ${gpuNameCompact}"
-                    : "Graphics (GPU) — ${gpuNameCompact}");
+                "Graphics (GPU) — ${gpuNameCompact}");
             Assert.Equal("${gpuDevicePresent}", gpuHeading.GetProperty("$when").GetString());
 
             var gpuMetrics = Descendants(body).First(element =>
@@ -421,7 +449,7 @@ public class WidgetLayoutFitTests
             Assert.Equal("${gpuDevicePresent}", gpuMetrics.GetProperty("$when").GetString());
         }
 
-        var extraCount = size == WidgetLayoutSize.Large ? 3 : size == WidgetLayoutSize.Medium ? 1 : 0;
+        var extraCount = size == WidgetLayoutSize.Large ? 3 : 0;
         foreach (var extraIndex in Enumerable.Range(1, extraCount))
         {
             var extra = FindNestedTextElement(body, $"Other GPU — ${{gpuExtra{extraIndex}}}");
@@ -437,14 +465,15 @@ public class WidgetLayoutFitTests
     [Fact]
     public void TheMediumLayoutShowsTheDiskFigureInACompactForm()
     {
-        // The medium card overflowed its own height: the Storage value was
-        // clipped away entirely. The RAM and Storage figures are now shown
-        // in their compact one-line form, which is what the small layout
-        // already used and what fits.
+        // The refreshed Medium layout shows the Storage and Memory figures
+        // as whole-number percentages with used/total detail lines, rather
+        // than the compact capacity strings the previous layout used.
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
 
-        Assert.Contains("\"text\": \"${diskCapacityCompact}\"", template);
-        Assert.Contains("\"text\": \"${ramCapacityCompact}\"", template);
+        Assert.Contains("\"text\": \"${diskPercentMedium}\"", template);
+        Assert.Contains("\"text\": \"${diskDetailMedium}\"", template);
+        Assert.Contains("\"text\": \"${ramPercentMedium}\"", template);
+        Assert.Contains("\"text\": \"${ramDetailMedium}\"", template);
     }
 
     [Fact]
@@ -472,12 +501,7 @@ public class WidgetLayoutFitTests
         var body = root.GetProperty("body");
 
         Assert.Equal("Center", root.GetProperty("verticalContentAlignment").GetString());
-        if (size == WidgetLayoutSize.Medium)
-        {
-            var cpuHeading = FindNestedTextElement(body, "CPU — ${cpuNameCompact}");
-            Assert.Equal("None", cpuHeading.GetProperty("spacing").GetString());
-        }
-        else if (size == WidgetLayoutSize.Large)
+        if (size == WidgetLayoutSize.Large)
         {
             var cpuHeading = FindNestedTextElement(body, "Processor (CPU) — ${cpuNameCompact}");
             Assert.Equal("None", cpuHeading.GetProperty("spacing").GetString());

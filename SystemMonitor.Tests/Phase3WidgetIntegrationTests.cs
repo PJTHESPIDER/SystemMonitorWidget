@@ -550,11 +550,13 @@ namespace SystemMonitor.Tests
         [Fact]
         public void NormalTemplates_ContainCpuTempShowBinding()
         {
-            // The normal templates should preserve the conditional CPU temperature column
+            // The normal templates should preserve the conditional CPU temperature column.
+            // The refreshed Medium layout always shows the CPU row and puts
+            // the temperature in its detail line, so it no longer binds the
+            // show flag; Small and Large keep the conditional column.
             var templates = new[]
             {
                 WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Small),
-                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Medium),
                 WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Large),
             };
 
@@ -796,10 +798,11 @@ namespace SystemMonitor.Tests
         [Fact]
         public void NormalTemplates_PreserveCpuTempShowConditional()
         {
+            // The refreshed Medium layout always shows the CPU row, so the
+            // conditional temperature column is preserved on Small and Large.
             var templates = new[]
             {
                 WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Small),
-                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Medium),
                 WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Large),
             };
 

@@ -2129,10 +2129,12 @@ public class WidgetPayloadPresenterTests
     }
 
     [Theory]
-    [InlineData(WidgetLayoutSize.Medium)]
     [InlineData(WidgetLayoutSize.Large)]
     public void Template_MediumAndLarge_OfferInlineEnableWhenCpuTemperatureUnavailable(WidgetLayoutSize size)
     {
+        // The refreshed Medium layout has no inline Enable action: its CPU
+        // detail line shows an em dash for a missing temperature instead.
+        // The inline enable remains on Large.
         var template = WidgetTemplates.BuildTemplate(size);
 
         Assert.Contains("cpuTempAvailable == false", template);
