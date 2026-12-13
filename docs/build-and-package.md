@@ -13,9 +13,10 @@ explicitly under [Windows-only verification still pending](#windows-only-verific
 | Windows SDK | 10.0.26100.0 | Provides `makeappx.exe` and `signtool.exe` |
 | Windows 11 | 22H2 (build 22000) or later | The widget extension requires 22000 |
 
-The Windows App SDK (2.7.0), the Widgets projection (2.0.5) and the
-LibreHardwareMonitorLib sensor backend (0.9.6) are NuGet package
-references. They restore automatically; nothing is vendored into the
+The Windows App SDK (2.7.2) and the LibreHardwareMonitorLib sensor
+backend (0.9.6) are NuGet package references, as are System.Management,
+System.Diagnostics.PerformanceCounter and System.Security.Permissions
+(11.0.1). They restore automatically; nothing is vendored into the
 repository.
 
 ## 1. Clean checkout
@@ -68,6 +69,9 @@ Result recorded for the current checkout at the final acceptance review on
 ```
 Passed!  - Failed: 0, Passed: 598, Skipped: 0, Total: 598, Duration: 6 s
 ```
+
+That count is historical (2026-10-23); the suite has since grown. Run
+`dotnet test` for the current count.
 
 The same suite was forced through a rebuild during that review and again
 passed 598/598. The current source build, installed package identity, and
@@ -172,7 +176,26 @@ $env:SYSTEMMONITOR_CERT_PASSWORD = '<your password>'
 
 If `SYSTEMMONITOR_CERT_PASSWORD` is not set, the script prompts for the
 password with `Read-Host -AsSecureString`, so the input is not echoed and
-does not appear in the shell history.
+does not appear in the shell history. The prompt needs an interactive
+console; in a non-interactive shell, set the environment variable
+instead. The `-CertPassword` parameter is also accepted; prefer the
+environment variable so the password does not end up in the shell
+history or a process listing.
+
+Useful parameters:
+
+- `-Runtime` (default `win-x64`): `win-x64`, `win-x86` or `win-arm64`.
+- `-PackageVersion` (default: none): four-part version stamped into the
+  packaged manifest's `Identity/@Version`. When omitted, the placeholder
+  version in the checked-in manifest is kept.
+- `-CertificateThumbprint` (default: none): SHA-1 thumbprint of a
+  certificate in `CurrentUser\My` to sign with. It is validated up front
+  (private key present, currently valid, subject exactly matching the
+  package publisher); validation failure is a hard error with no
+  fallback. When omitted, a trusted root certificate is reused if
+  available, otherwise a new self-signed certificate is created.
+- `-OutputFolder` (default `msix-output`): folder under `build/` that
+  receives the outputs.
 
 The script:
 
@@ -188,7 +211,7 @@ The outputs land in `build/msix-output/`:
 | File | Contents |
 |---|---|
 | `SystemMonitor.msix` | The signed package |
-| `testcert.pfx` | The signing certificate **with its private key** |
+| `testcert.pfx` | The signing certificate **with its private key** — left in the output folder; delete it after installing |
 | `testcert.cer` | The public half of that certificate |
 
 ### The manifest rewrite
@@ -235,7 +258,12 @@ the run.
 `install-cert.ps1` exports the public certificate from the PFX and adds it
 to `CurrentUser\TrustedPeople`. It does not need the private key, and it
 never writes one out. `install-msix.ps1` removes any existing
-`com.test.systemmonitor` package and installs the new one.
+`com.test.systemmonitor` package and installs the new one, so it is a
+clean reinstall.
+
+To upgrade an installed package directly, close the running app first,
+then install with `Add-AppxPackage -Path <msix>`. Running it while the
+app is open fails with `0x80073D02`.
 
 Both scripts derive their paths from their own location, so they work from
 any checkout path.
@@ -290,9 +318,16 @@ the compiler removes from a Release build.
 $env:SYSTEMMONITOR_DIAGNOSTICS = "1"
 ```
 
+Accepted values are `1`, `true`, `on` and `yes`. Alternatively, create
+`%LOCALAPPDATA%\SystemMonitor\systemmonitor-startup-diagnostics.json`
+containing `{"Enabled": true}`; the file is read once at startup, and a
+file that did not opt in never overrides an enabling environment opt-in.
+
 This writes a rate-limited log to
-`%LOCALAPPDATA%\SystemMonitor\systemmonitor.log`. Each line records the
-backend, the operation, the status and the elapsed time:
+`%LOCALAPPDATA%\SystemMonitor\systemmonitor.log`, with UTC timestamps.
+The log header shows the assembly build version, not the package
+version. Each line records the backend, the operation, the status and
+the elapsed time:
 
 ```
 2026-10-21 06:17:35.234 DEBUG [collector/cpu-load] ok elapsed=0.1ms
