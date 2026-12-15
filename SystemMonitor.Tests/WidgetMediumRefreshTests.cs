@@ -311,7 +311,7 @@ public class WidgetMediumRefreshTests
     }
 
     [Fact]
-    public void MediumTemplate_TitlesAreBodyStrongAndPercentagesAreLargeRightAligned()
+    public void MediumTemplate_TitlesAreBodyStrongAndPercentagesAreMediumRightAligned()
     {
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
 
@@ -341,7 +341,7 @@ public class WidgetMediumRefreshTests
             Assert.Equal(3, elements.Length);
             foreach (var element in elements)
             {
-                Assert.Equal("Large", element.GetProperty("size").GetString());
+                Assert.Equal("Medium", element.GetProperty("size").GetString());
                 Assert.Equal("Right", element.GetProperty("horizontalAlignment").GetString());
             }
         }

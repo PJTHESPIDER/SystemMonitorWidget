@@ -620,6 +620,97 @@ public class WidgetLayoutFitTests
         return widths;
     }
 
+    // =====================================================================
+    // The Medium card's four rows fit the board height budget
+    // =====================================================================
+
+    /// <summary>
+    /// Height budget for the Medium card's content. The board allows about
+    /// 304 px at 100% scale; 280 px leaves room for card padding and host
+    /// chrome. Metrics (Adaptive Cards at 100% scale, approximate line
+    /// heights): ExtraSmall 12, Small 16, Default 20, Medium 24, Large 30;
+    /// spacing None 0, Small 8, Medium 12, Large 16; the usage bar (an
+    /// ExtraSmall filler line in a container) is 12 px tall. Each row is
+    /// title-row height (tallest of title/percent) + bar spacing + bar +
+    /// detail spacing + detail line. The pre-fix template (Large percents,
+    /// Small spacing above bars and details) estimates 74 px/row × 4 = 296
+    /// px and fails; the fixed template estimates 62 px/row × 4 = 248 px.
+    /// </summary>
+    [Fact]
+    public void MediumTemplate_FourRowsFitHeightBudget()
+    {
+        const int budgetPx = 280;
+        const int barHeightPx = 12;
+
+        static int LineHeight(string? size) => size switch
+        {
+            "ExtraSmall" => 12,
+            "Small" => 16,
+            "Default" => 20,
+            "Medium" => 24,
+            "Large" => 30,
+            _ => 16,
+        };
+
+        static int SpacingPx(string? spacing) => spacing switch
+        {
+            "None" => 0,
+            "Small" => 8,
+            "Medium" => 12,
+            "Large" => 16,
+            _ => 0,
+        };
+
+        static string? SizeOf(JsonElement element) =>
+            element.TryGetProperty("size", out var size) ? size.GetString() : null;
+
+        static string? SpacingOf(JsonElement element) =>
+            element.TryGetProperty("spacing", out var spacing) ? spacing.GetString() : null;
+
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var categories = body.EnumerateArray()
+            .Where(element =>
+                element.TryGetProperty("type", out var type)
+                && type.GetString() == "Container"
+                && element.TryGetProperty("items", out var items)
+                && items.GetArrayLength() > 0)
+            .ToArray();
+
+        Assert.Equal(4, categories.Length);
+
+        var totalPx = 0;
+        foreach (var category in categories)
+        {
+            var items = category.GetProperty("items").EnumerateArray().ToArray();
+            Assert.Equal(3, items.Length);
+
+            // Title row: tallest of the title and percentage text.
+            var titleRowPx = Descendants(category)
+                .Where(e => e.ValueKind == JsonValueKind.Object
+                    && e.TryGetProperty("type", out var t) && t.GetString() == "TextBlock")
+                .Select(e => SizeOf(e))
+                .Where(size => size is "Default" or "Medium" or "Large")
+                .Select(size => LineHeight(size))
+                .DefaultIfEmpty(20)
+                .Max();
+
+            // Bar row: its ColumnSet spacing plus the fixed bar height.
+            var barSpacingPx = SpacingPx(SpacingOf(items[1]));
+
+            // Detail line: its spacing plus the Small line height.
+            var detailSpacingPx = SpacingPx(SpacingOf(items[2]));
+            var detailPx = LineHeight("Small");
+
+            totalPx += titleRowPx + barSpacingPx + barHeightPx + detailSpacingPx + detailPx;
+        }
+
+        Assert.True(totalPx <= budgetPx,
+            $"Medium content estimates {totalPx}px, over the {budgetPx}px budget; the board clips the bottom row.");
+    }
+
     /// <summary>
     /// The top-level blocks of a template's body, as text.
     /// </summary>

@@ -329,9 +329,12 @@ namespace System_Monitor.Services
         /// <summary>
         /// The medium layout: four usage rows in Windows 11 widget style —
         /// CPU, GPU, Memory, Storage. Each row has the title in Body Strong
-        /// style on the left, the main percentage right-aligned in a large
+        /// style on the left, the main percentage right-aligned in a medium
         /// style, a thin usage bar below, and one caption-size subtle
-        /// detail line below the bar.
+        /// detail line below the bar. Sizes and spacings are kept tight
+        /// (medium percents, no spacing above bars or detail lines) so all
+        /// four rows fit the Medium board height; see the height-budget
+        /// test in WidgetLayoutFitTests.
         ///
         /// <para>
         /// The bar is built from two weighted columns (filled and empty)
@@ -387,16 +390,16 @@ namespace System_Monitor.Services
                       "type": "Column",
                       "width": "auto",
                       "items": [
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Large", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium == false && cpuPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Large", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentWarningMedium && cpuPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Large", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium}" }
+                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium == false && cpuPercentWarningMedium == false}" },
+                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentWarningMedium && cpuPercentAttentionMedium == false}" },
+                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium}" }
                       ]
                     }
                   ]
                 },
                 {
                   "type": "ColumnSet",
-                  "spacing": "Small",
+                  "spacing": "None",
                   "columns": [
                     {
                       "type": "Column",
@@ -428,7 +431,7 @@ namespace System_Monitor.Services
                 },
                 {
                   "type": "RichTextBlock",
-                  "spacing": "Small",
+                  "spacing": "None",
                   "inlines": [
                     { "type": "TextRun", "text": "${cpuModelMedium}", "size": "Small", "isSubtle": true },
                     { "type": "TextRun", "text": " · ", "size": "Small", "isSubtle": true },
@@ -468,16 +471,16 @@ namespace System_Monitor.Services
                       "type": "Column",
                       "width": "auto",
                       "items": [
-                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Large", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentAttentionMedium == false && gpuPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Large", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentWarningMedium && gpuPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Large", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentAttentionMedium}" }
+                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentAttentionMedium == false && gpuPercentWarningMedium == false}" },
+                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentWarningMedium && gpuPercentAttentionMedium == false}" },
+                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentAttentionMedium}" }
                       ]
                     }
                   ]
                 },
                 {
                   "type": "ColumnSet",
-                  "spacing": "Small",
+                  "spacing": "None",
                   "columns": [
                     {
                       "type": "Column",
@@ -509,7 +512,7 @@ namespace System_Monitor.Services
                 },
                 {
                   "type": "RichTextBlock",
-                  "spacing": "Small",
+                  "spacing": "None",
                   "inlines": [
                     { "type": "TextRun", "text": "${gpuModelMedium}", "size": "Small", "isSubtle": true },
                     { "type": "TextRun", "text": " · ", "size": "Small", "isSubtle": true },
@@ -549,16 +552,16 @@ namespace System_Monitor.Services
                       "type": "Column",
                       "width": "auto",
                       "items": [
-                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Large", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentAttentionMedium == false && ramPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Large", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentWarningMedium && ramPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Large", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentAttentionMedium}" }
+                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentAttentionMedium == false && ramPercentWarningMedium == false}" },
+                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentWarningMedium && ramPercentAttentionMedium == false}" },
+                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentAttentionMedium}" }
                       ]
                     }
                   ]
                 },
                 {
                   "type": "ColumnSet",
-                  "spacing": "Small",
+                  "spacing": "None",
                   "columns": [
                     {
                       "type": "Column",
@@ -588,7 +591,7 @@ namespace System_Monitor.Services
                     }
                   ]
                 },
-                { "type": "TextBlock", "text": "${ramDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "Small", "wrap": true }
+                { "type": "TextBlock", "text": "${ramDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "None", "wrap": true }
               ]
             },
             {
@@ -617,16 +620,16 @@ namespace System_Monitor.Services
                       "type": "Column",
                       "width": "auto",
                       "items": [
-                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Large", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentAttentionMedium == false && diskPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Large", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentWarningMedium && diskPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Large", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentAttentionMedium}" }
+                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentAttentionMedium == false && diskPercentWarningMedium == false}" },
+                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentWarningMedium && diskPercentAttentionMedium == false}" },
+                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentAttentionMedium}" }
                       ]
                     }
                   ]
                 },
                 {
                   "type": "ColumnSet",
-                  "spacing": "Small",
+                  "spacing": "None",
                   "columns": [
                     {
                       "type": "Column",
@@ -656,7 +659,7 @@ namespace System_Monitor.Services
                     }
                   ]
                 },
-                { "type": "TextBlock", "text": "${diskDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "Small", "wrap": true }
+                { "type": "TextBlock", "text": "${diskDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "None", "wrap": true }
               ]
             },
             {
