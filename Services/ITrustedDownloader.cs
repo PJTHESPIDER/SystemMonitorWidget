@@ -11,7 +11,10 @@ namespace System_Monitor.Services
     ///
     /// This is the download transport abstraction — separated from the installer
     /// launch and post-install verification so each can be tested independently.
-    /// Implementations must not execute or open the downloaded file.
+    /// Implementations must not execute the downloaded file. On success the
+    /// result carries the still-open verified file handle
+    /// (<see cref="PawnIoDownloadResult.VerifiedStream"/>), which the caller
+    /// keeps open until the elevated process has started.
     /// </summary>
     public interface ITrustedDownloader
     {

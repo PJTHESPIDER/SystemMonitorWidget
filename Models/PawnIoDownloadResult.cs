@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace System_Monitor.Models
 {
@@ -44,6 +45,14 @@ namespace System_Monitor.Models
 
         /// <summary>Downloaded file size in bytes (informative, even on failure).</summary>
         public long? BytesDownloaded { get; init; }
+
+        /// <summary>
+        /// The still-open handle to the verified file, when the downloader
+        /// keeps it open across verification and launch. Ownership transfers
+        /// to the caller, which must dispose it after the elevated process
+        /// has started. Null for fakes and for non-verified outcomes.
+        /// </summary>
+        public Stream? VerifiedStream { get; init; }
 
         /// <summary>When the download attempt completed.</summary>
         public DateTimeOffset CompletedAt { get; init; }

@@ -354,6 +354,37 @@ public sealed class PawnIoInstallerTests
     }
 
     [Fact]
+    public async Task VerifiedStreamHeldOpenDuringLaunchAndDisposedAfter()
+    {
+        var tempFile = TempFilePath();
+        File.WriteAllText(tempFile, "dummy");
+
+        // The downloader's final handle is Read/FileShare.Read: it must not
+        // block CreateProcess (a ReadWrite handle would fail with
+        // ERROR_SHARING_VIOLATION), and it must stay open through launch.
+        var stream = new FileStream(tempFile, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var downloader = new FakeTrustedDownloader(new PawnIoDownloadResult
+        {
+            Outcome = PawnIoDownloadOutcome.Verified,
+            FilePath = tempFile,
+            VerifiedStream = stream,
+            CompletedAt = DateTimeOffset.UtcNow,
+        });
+
+        var runner = new StreamCheckingProcessRunner(stream);
+
+        var installer = new PawnIoInstaller(MakeDescriptor(), downloader, runner);
+
+        var result = await installer.LaunchAsync(string.Empty);
+
+        Assert.Equal(PawnIoInstallerOutcome.Exited, result.Outcome);
+        Assert.True(runner.StreamWasOpenDuringLaunch, "Verified stream must be open during launch");
+        Assert.False(runner.StreamWasWritableDuringLaunch, "Verified stream must be read-only during launch");
+        Assert.False(stream.CanRead, "Verified stream must be disposed after launch");
+        Assert.False(File.Exists(tempFile), "Downloaded file must be cleaned up");
+    }
+
+    [Fact]
     public async Task DownloadsToControlledLocation()
     {
         var tempFile = TempFilePath();
@@ -377,6 +408,38 @@ public sealed class PawnIoInstallerTests
         Assert.Equal(MakeDescriptor().Url, downloader.LastUrl);
         Assert.Equal(MakeDescriptor().ExpectedSha256, downloader.LastExpectedHash);
         Assert.Equal(1, downloader.InvocationCount);
+    }
+}
+
+/// <summary>
+/// A process runner that records the state of the verified stream at
+/// launch time, so tests can assert it was held open (and read-only)
+/// across the elevated launch.
+/// </summary>
+internal sealed class StreamCheckingProcessRunner : IProcessRunner
+{
+    private readonly Stream _stream;
+
+    public StreamCheckingProcessRunner(Stream stream) => _stream = stream;
+
+    public bool StreamWasOpenDuringLaunch { get; private set; }
+    public bool StreamWasWritableDuringLaunch { get; private set; }
+
+    public Task<ProcessRunResult> RunAsync(
+        string fileName,
+        string arguments,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ProcessRunResult(0, string.Empty, string.Empty, false));
+
+    public Task<ElevatedRunResult> RunElevatedAsync(
+        string fileName,
+        string arguments,
+        CancellationToken cancellationToken = default)
+    {
+        StreamWasOpenDuringLaunch = _stream.CanRead;
+        StreamWasWritableDuringLaunch = _stream.CanWrite;
+        return Task.FromResult(new ElevatedRunResult(0, null, false, false));
     }
 }
 
