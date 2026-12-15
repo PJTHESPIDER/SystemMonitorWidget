@@ -625,30 +625,34 @@ public class WidgetLayoutFitTests
     // =====================================================================
 
     /// <summary>
-    /// Height budget for the Medium card's content. The board allows about
-    /// 304 px at 100% scale; 280 px leaves room for card padding and host
-    /// chrome. Metrics (Adaptive Cards at 100% scale, approximate line
-    /// heights): ExtraSmall 12, Small 16, Default 20, Medium 24, Large 30;
-    /// spacing None 0, Small 8, Medium 12, Large 16; the usage bar (an
-    /// ExtraSmall filler line in a container) is 12 px tall. Each row is
-    /// title-row height (tallest of title/percent) + bar spacing + bar +
-    /// detail spacing + detail line. The pre-fix template (Large percents,
-    /// Small spacing above bars and details) estimates 74 px/row × 4 = 296
-    /// px and fails; the fixed template estimates 62 px/row × 4 = 248 px.
+    /// Height budget for the Medium card's content, measured on the live
+    /// board (installed 0.1.11.0, 2026-12-14, via widget-card-measure.ps1):
+    /// the Medium card rect is 300×304 px; the first body text run sits
+    /// 40 px below the card top (header/padding), leaving 264 px of body
+    /// height before the bottom edge clips. Measured line heights:
+    /// Default 19, Large 27, Small 16. Medium (23) is interpolated between
+    /// Default and Large. The bar height (11) is derived from measured
+    /// gaps: 27 px between the percent bottom and the detail top, minus
+    /// two Small spacings (8 px each). Spacing: None 0, Small 8, Medium
+    /// 12, Large 16 (Adaptive Cards standard). Each row is title-row
+    /// height (tallest of title/percent/button) + bar spacing + bar +
+    /// detail spacing + detail line. The pre-fix template (Large
+    /// percents, Small spacing) estimates 70 px/row × 4 = 280 px and
+    /// fails; the fixed template estimates 50 px/row × 4 = 200 px.
     /// </summary>
     [Fact]
     public void MediumTemplate_FourRowsFitHeightBudget()
     {
-        const int budgetPx = 280;
-        const int barHeightPx = 12;
+        const int budgetPx = 264;
+        const int barHeightPx = 11;
 
         static int LineHeight(string? size) => size switch
         {
             "ExtraSmall" => 12,
             "Small" => 16,
-            "Default" => 20,
-            "Medium" => 24,
-            "Large" => 30,
+            "Default" => 19,
+            "Medium" => 23,
+            "Large" => 27,
             _ => 16,
         };
 
@@ -687,15 +691,23 @@ public class WidgetLayoutFitTests
             var items = category.GetProperty("items").EnumerateArray().ToArray();
             Assert.Equal(3, items.Length);
 
-            // Title row: tallest of the title and percentage text.
+            // Title row: tallest of the title and percentage text. The CPU
+            // row also carries the inline Enable button (worst case: it is
+            // visible); a small submit button is about 20 px tall, below
+            // the Medium percent line, so it does not grow the row.
             var titleRowPx = Descendants(category)
                 .Where(e => e.ValueKind == JsonValueKind.Object
                     && e.TryGetProperty("type", out var t) && t.GetString() == "TextBlock")
                 .Select(e => SizeOf(e))
                 .Where(size => size is "Default" or "Medium" or "Large")
                 .Select(size => LineHeight(size))
-                .DefaultIfEmpty(20)
+                .DefaultIfEmpty(19)
                 .Max();
+            var hasInlineAction = Descendants(category).Any(e =>
+                e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet");
+            if (hasInlineAction)
+                titleRowPx = Math.Max(titleRowPx, 20);
 
             // Bar row: its ColumnSet spacing plus the fixed bar height.
             var barSpacingPx = SpacingPx(SpacingOf(items[1]));
