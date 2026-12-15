@@ -1152,7 +1152,9 @@ public class DiagnosticsTests
 
         var e = Assert.Single(sink.Events);
         Assert.Contains("systemmonitor.log", e.Detail);
-        Assert.Contains("build=", e.Detail);
+        Assert.Contains("version=", e.Detail);
+        // No build-info.json next to the test host: stamp is "build unknown".
+        Assert.Contains("build unknown", e.Detail);
         Assert.Contains("pid=", e.Detail);
         Assert.Contains("arch=", e.Detail);
         Assert.Contains("utc_start=", e.Detail);

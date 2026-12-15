@@ -154,13 +154,21 @@ public sealed class PawnIoWinTrustIntegrationTests
         ResolveSetupPath() ?? throw new InvalidOperationException(
             "PawnIO_setup.exe not found; the PawnIoSetupFact attribute should have skipped this test.");
 
+    // Revocation checking (WTD_REVOKE_WHOLECHAIN) needs network access to
+    // CRL/OCSP endpoints; exclude with --filter "Category!=OnlineRevocation"
+    // when offline. Offline failure surfaces as a revocation HRESULT in
+    // Detail, distinguishable from signature errors.
     [PawnIoSetupFact]
+    [Trait("Category", "OnlineRevocation")]
     public void RealInstaller_VerifiesSuccessfully()
     {
         var path = RequireSetupPath();
 
-        var result = TrustedDownloader.VerifyAuthenticodeSignature(path, null);
-        Assert.True(result.IsValid, $"Expected valid signature, got HRESULT 0x{result.HResult:X8}: {result.Detail}");
+        // Signer identity must match the pinned descriptor subject, not
+        // just be a valid signature.
+        var result = TrustedDownloader.VerifyAuthenticodeSignature(
+            path, "E=admin@namazso.eu, CN=namazso.eu, O=namazso, L=Debrecen, C=HU");
+        Assert.True(result.IsValid, $"Expected valid signature with matching signer, got HRESULT 0x{result.HResult:X8}: {result.Detail}");
         Assert.Equal(0, result.HResult);
     }
 

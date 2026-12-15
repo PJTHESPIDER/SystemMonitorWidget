@@ -955,7 +955,7 @@ namespace System_Monitor.Services
 
                     if (!string.IsNullOrEmpty(expectedSignerSubject))
                     {
-                        if (!string.Equals(signerSubject, expectedSignerSubject, StringComparison.OrdinalIgnoreCase))
+                        if (!string.Equals(NormalizeSubject(signerSubject), NormalizeSubject(expectedSignerSubject), StringComparison.OrdinalIgnoreCase))
                         {
                             return (false,
                                 $"Signer subject mismatch: expected '{expectedSignerSubject}', got '{signerSubject}'",
@@ -1043,6 +1043,43 @@ namespace System_Monitor.Services
         /// policy's revocation evaluation is the sole timestamp-relevant check.
         /// </para>
         /// </summary>
+        /// <summary>
+        /// Normalizes a distinguished name for comparison: collapses all
+        /// whitespace runs (including the newlines produced by
+        /// <c>SubjectName.Format(true)</c>) to single spaces and removes
+        /// spaces around commas, so the multi-line and single-line forms
+        /// of the same DN compare equal.
+        /// </summary>
+        internal static string NormalizeSubject(string? subject)
+        {
+            if (string.IsNullOrWhiteSpace(subject))
+                return string.Empty;
+
+            var chars = new System.Text.StringBuilder(subject.Length);
+            var pendingSpace = false;
+            foreach (var c in subject)
+            {
+                if (char.IsWhiteSpace(c))
+                {
+                    pendingSpace = chars.Length > 0;
+                    continue;
+                }
+                if (c == ',')
+                {
+                    chars.Append(',');
+                    pendingSpace = false;
+                    continue;
+                }
+                if (pendingSpace)
+                {
+                    chars.Append(' ');
+                    pendingSpace = false;
+                }
+                chars.Append(c);
+            }
+            return chars.ToString().Trim();
+        }
+
         private static string GetSignerSubjectFromCert(string filePath)
         {
             try
@@ -1054,7 +1091,10 @@ namespace System_Monitor.Services
                 if (certRaw is null)
                     return string.Empty;
                 var cert = new X509Certificate2(certRaw);
-                return cert.SubjectName?.Format(true) ?? string.Empty;
+                // cert.Subject is the single-line DN form matching the
+                // pinned descriptor; SubjectName.Format(true) is multi-line
+                // with reversed component order and would never match.
+                return cert.Subject ?? string.Empty;
             }
             catch
             {
