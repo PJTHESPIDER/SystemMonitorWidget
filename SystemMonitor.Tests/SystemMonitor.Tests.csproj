@@ -27,7 +27,6 @@
     <!-- Required for SystemMetricsService integration tests -->
     <PackageReference Include="System.Management" Version="11.0.1" />
     <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="11.0.1" />
-    <PackageReference Include="System.Security.Permissions" Version="11.0.1" />
     <!-- Required because SystemMetricsService references LibreHardwareMonitorSource internally;
          the tests inject a fake ILhmSensorSource but the type still needs to resolve at compile time. -->
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
