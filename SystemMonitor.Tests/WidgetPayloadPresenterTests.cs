@@ -2129,18 +2129,37 @@ public class WidgetPayloadPresenterTests
     }
 
     [Theory]
+    [InlineData(WidgetLayoutSize.Medium)]
     [InlineData(WidgetLayoutSize.Large)]
     public void Template_MediumAndLarge_OfferInlineEnableWhenCpuTemperatureUnavailable(WidgetLayoutSize size)
     {
-        // The refreshed Medium layout has no inline Enable action: its CPU
-        // detail line shows an em dash for a missing temperature instead.
-        // The inline enable remains on Large.
+        // Both layouts offer the inline Enable action when the CPU
+        // temperature is unavailable (and the user has not hidden the
+        // temperature). The verb is handled by
+        // SystemMonitorWidgetProvider (enableCpuTemperature).
         var template = WidgetTemplates.BuildTemplate(size);
 
         Assert.Contains("cpuTempAvailable == false", template);
         Assert.Contains("\"title\": \"Enable\"", template);
         Assert.Contains("\"action\": \"enableCpuTemperature\"", template);
         Assert.Contains("cpuTempShow", template);
+    }
+
+    [Fact]
+    public void Template_Medium_EnableActionIsInlineInCpuRowAndGatedOnSetupAvailability()
+    {
+        // The Enable action sits in the CPU title row (no extra row) and is
+        // shown only when temperatures are shown but unavailable. When the
+        // temperature is available the $when hides it and the detail line
+        // shows the value; when unavailable and hidden, neither shows.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
+
+        Assert.Contains("\"$when\": \"${cpuTempShow && cpuTempAvailable == false}\"", template);
+        Assert.Contains("\"action\": \"enableCpuTemperature\"", template);
+
+        // Exactly one Enable action on Medium (the CPU row only).
+        var enableCount = template.Split("\"action\": \"enableCpuTemperature\"").Length - 1;
+        Assert.Equal(1, enableCount);
     }
 
     [Fact]

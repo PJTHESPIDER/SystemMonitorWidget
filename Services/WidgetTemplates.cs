@@ -394,6 +394,19 @@ namespace System_Monitor.Services
                         { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentWarningMedium && cpuPercentAttentionMedium == false}" },
                         { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium}" }
                       ]
+                    },
+                    {
+                      "type": "Column",
+                      "width": "auto",
+                      "spacing": "Medium",
+                      "items": [
+                        {
+                          "type": "ActionSet",
+                          "spacing": "None",
+                          "$when": "${cpuTempShow && cpuTempAvailable == false}",
+                          "actions": [{ "type": "Action.Submit", "title": "Enable", "data": { "action": "enableCpuTemperature" } }]
+                        }
+                      ]
                     }
                   ]
                 },
