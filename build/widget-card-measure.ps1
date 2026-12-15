@@ -17,7 +17,7 @@
 [CmdletBinding()]
 param(
     [string] $CardName = "System Monitor",
-    [string] $OutputPath = "C:\Users\payto\AppData\Local\Temp\widget-measure.png",
+    [string] $OutputPath = (Join-Path $env:TEMP "widget-measure.png"),
     [int] $BoardPid = 0
 )
 

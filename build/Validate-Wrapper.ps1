@@ -334,7 +334,7 @@ catch {
 Write-Host ""
 Write-Host "=== TEST 3b: Real PFX Directory Ancestor Inspection (shared) ==="
 
-$pfxDirReal = "C:\Users\payto\AppData\Local\SystemMonitor\certs\pfx-export"
+$pfxDirReal = Join-Path $env:LOCALAPPDATA "SystemMonitor\certs\pfx-export"
 if (Test-Path $pfxDirReal -PathType Container) {
     try {
         Check-AncestorRedirection -StartPath $pfxDirReal

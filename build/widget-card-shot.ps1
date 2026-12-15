@@ -18,7 +18,7 @@ param(
     [string] $CardName = "System Monitor",
 
     # Where to write the PNG.
-    [string] $OutputPath = "C:\Users\payto\AppData\Local\Temp\widget-card.png",
+    [string] $OutputPath = (Join-Path $env:TEMP "widget-card.png"),
 
     # The board process id. Defaults to the running WidgetBoard process.
     [int] $BoardPid = 0
