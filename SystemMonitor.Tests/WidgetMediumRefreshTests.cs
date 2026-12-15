@@ -377,6 +377,61 @@ public class WidgetMediumRefreshTests
     }
 
     [Fact]
+    public void MediumTemplate_PercentIsLastColumnInEveryRowAndEnablePrecedesPercent()
+    {
+        // Percents must right-align identically in all four rows whether
+        // or not the CPU Enable button shows, so the percent column is
+        // last in every title ColumnSet and Enable (CPU row only) sits
+        // before it.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
+
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var categories = body.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
+                && e.TryGetProperty("items", out var items) && items.GetArrayLength() > 0)
+            .ToArray();
+        Assert.Equal(4, categories.Length);
+
+        var percentBindings = new[]
+        {
+            "${cpuPercentMedium}", "${gpuPercentMedium}",
+            "${ramPercentMedium}", "${diskPercentMedium}",
+        };
+
+        for (var row = 0; row < categories.Length; row++)
+        {
+            var titleRow = categories[row].GetProperty("items")[0];
+            Assert.Equal("ColumnSet", titleRow.GetProperty("type").GetString());
+            var columns = titleRow.GetProperty("columns").EnumerateArray().ToArray();
+
+            // Last column holds this row's percent binding.
+            var lastColumnText = Descendants(columns[^1])
+                .Where(e => e.ValueKind == JsonValueKind.Object
+                    && e.TryGetProperty("text", out var text))
+                .Select(e => e.GetProperty("text").GetString())
+                .FirstOrDefault();
+            Assert.Equal(percentBindings[row], lastColumnText);
+
+            if (row == 0)
+            {
+                // CPU row: Enable ActionSet column comes before percent.
+                Assert.Equal(3, columns.Length);
+                var enableColumn = columns[1];
+                Assert.Contains(Descendants(enableColumn), e =>
+                    e.ValueKind == JsonValueKind.Object
+                    && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet");
+            }
+            else
+            {
+                Assert.Equal(2, columns.Length);
+            }
+        }
+    }
+
+    [Fact]
     public void MediumTemplate_BarsUseWeightedColumnsWithThemeStyles()
     {
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);

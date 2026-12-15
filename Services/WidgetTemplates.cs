@@ -389,15 +389,6 @@ namespace System_Monitor.Services
                     {
                       "type": "Column",
                       "width": "auto",
-                      "items": [
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium == false && cpuPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentWarningMedium && cpuPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium}" }
-                      ]
-                    },
-                    {
-                      "type": "Column",
-                      "width": "auto",
                       "spacing": "Medium",
                       "items": [
                         {
@@ -406,6 +397,15 @@ namespace System_Monitor.Services
                           "$when": "${cpuTempShow && cpuTempAvailable == false}",
                           "actions": [{ "type": "Action.Submit", "title": "Enable", "data": { "action": "enableCpuTemperature" } }]
                         }
+                      ]
+                    },
+                    {
+                      "type": "Column",
+                      "width": "auto",
+                      "items": [
+                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium == false && cpuPercentWarningMedium == false}" },
+                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentWarningMedium && cpuPercentAttentionMedium == false}" },
+                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium}" }
                       ]
                     }
                   ]

@@ -638,7 +638,8 @@ public class WidgetLayoutFitTests
     /// height (tallest of title/percent/button) + bar spacing + bar +
     /// detail spacing + detail line. The pre-fix template (Large
     /// percents, Small spacing) estimates 70 px/row × 4 = 280 px and
-    /// fails; the fixed template estimates 50 px/row × 4 = 200 px.
+    /// fails; the fixed template estimates 50 px/row × 3 + 59 px (CPU
+    /// row with the Enable button at an assumed 32 px) = 209 px.
     /// </summary>
     [Fact]
     public void MediumTemplate_FourRowsFitHeightBudget()
@@ -693,8 +694,8 @@ public class WidgetLayoutFitTests
 
             // Title row: tallest of the title and percentage text. The CPU
             // row also carries the inline Enable button (worst case: it is
-            // visible); a small submit button is about 20 px tall, below
-            // the Medium percent line, so it does not grow the row.
+            // visible). Button height is assumed, not measured; Adaptive
+            // Card action buttons render with padding, so allow 32 px.
             var titleRowPx = Descendants(category)
                 .Where(e => e.ValueKind == JsonValueKind.Object
                     && e.TryGetProperty("type", out var t) && t.GetString() == "TextBlock")
@@ -707,7 +708,7 @@ public class WidgetLayoutFitTests
                 e.ValueKind == JsonValueKind.Object
                 && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet");
             if (hasInlineAction)
-                titleRowPx = Math.Max(titleRowPx, 20);
+                titleRowPx = Math.Max(titleRowPx, 32);
 
             // Bar row: its ColumnSet spacing plus the fixed bar height.
             var barSpacingPx = SpacingPx(SpacingOf(items[1]));
