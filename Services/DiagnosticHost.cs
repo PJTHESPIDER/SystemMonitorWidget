@@ -327,12 +327,13 @@ namespace System_Monitor.Services
             var processId = Environment.ProcessId;
             var processArchitecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString();
             var utcStart = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + "Z";
+            var buildStamp = BuildStamp.ReadBuildStamp(AppContext.BaseDirectory);
 
             log.Info(
                 "diagnostics",
                 "log-start",
                 "ok",
-                detail: $"routine log enabled, writing to {Path.GetFileName(path)}; build={assemblyVersion}; pid={processId}; arch={processArchitecture}; utc_start={utcStart}");
+                detail: $"routine log enabled, writing to {Path.GetFileName(path)}; version={assemblyVersion}; {buildStamp}; pid={processId}; arch={processArchitecture}; utc_start={utcStart}");
         }
 
         /// <summary>

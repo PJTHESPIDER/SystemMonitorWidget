@@ -1177,3 +1177,44 @@ public class DiagnosticsTests
         Assert.Single(sink.Events);
     }
 }
+
+/// <summary>
+/// Tests for <see cref="BuildStamp.FormatBuildStamp"/> — the pure
+/// parse/format helper for the build-info.json provenance stamp.
+/// </summary>
+public sealed class BuildStampTests
+{
+    [Fact]
+    public void CleanStamp_FormatsShortHash()
+    {
+        var json = """{"packageVersion":"0.1.14.0","commit":"abc1234deadbeef","commitShort":"abc1234","branch":"fix/x","dirty":false,"builtAtUtc":"2026-12-14T00:00:00Z","runtime":"win-x64"}""";
+        Assert.Equal("build abc1234", BuildStamp.FormatBuildStamp(json));
+    }
+
+    [Fact]
+    public void DirtyStamp_AppendsDirtySuffix()
+    {
+        var json = """{"commitShort":"abc1234","dirty":true}""";
+        Assert.Equal("build abc1234-dirty", BuildStamp.FormatBuildStamp(json));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    [InlineData("""{"commitShort":""}""")]
+    [InlineData("""{"commitShort":123}""")]
+    [InlineData("""[]""")]
+    public void UnusableStamp_IsUnknown(string? json)
+    {
+        Assert.Equal("build unknown", BuildStamp.FormatBuildStamp(json));
+    }
+
+    [Fact]
+    public void MissingDirtyField_TreatedAsClean()
+    {
+        Assert.Equal("build abc1234", BuildStamp.FormatBuildStamp("""{"commitShort":"abc1234"}"""));
+    }
+}

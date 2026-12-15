@@ -71,7 +71,8 @@ param(
     [string] $Runtime = "win-x64",
     [SecureString] $CertPassword,
     [string] $CertificateThumbprint,
-    [string] $PfxExportPath
+    [string] $PfxExportPath,
+    [switch] $AllowDirty
 )
 
 $ErrorActionPreference = 'Stop'
@@ -169,6 +170,39 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent $scriptDir
 
 # ---------------------------------------------------------------------------
+# Build stamp (provenance). Captured before any destructive cleanup so the
+# stamp describes the tree being packaged. A dirty tree is refused unless
+# -AllowDirty is passed; when allowed, the stamp says "-dirty".
+# ---------------------------------------------------------------------------
+
+$buildCommitFull = (& git -C $repoRoot rev-parse HEAD 2>$null)
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($buildCommitFull)) {
+    Fail "Cannot determine git commit for build stamp (git rev-parse HEAD failed in $repoRoot)."
+}
+$buildCommitFull = $buildCommitFull.Trim()
+$buildCommitShort = $buildCommitFull.Substring(0, [Math]::Min(7, $buildCommitFull.Length))
+$buildBranch = (& git -C $repoRoot branch --show-current 2>$null)
+if ($LASTEXITCODE -ne 0) { $buildBranch = "" }
+$buildBranch = ($buildBranch | Select-Object -First 1)
+if ([string]::IsNullOrWhiteSpace($buildBranch)) { $buildBranch = "(detached)" }
+$porcelain = (& git -C $repoRoot status --porcelain 2>$null)
+$buildDirty = -not [string]::IsNullOrWhiteSpace(($porcelain | Out-String).Trim())
+if ($buildDirty -and -not $AllowDirty) {
+    Fail "Working tree is dirty; refusing to package. Commit or stash changes, or pass -AllowDirty to stamp '-dirty'."
+}
+$buildStamp = [ordered]@{
+    packageVersion = $PackageVersion
+    commit         = $buildCommitFull
+    commitShort    = $buildCommitShort
+    branch         = $buildBranch
+    dirty          = [bool]$buildDirty
+    builtAtUtc     = (Get-Date).ToUniversalTime().ToString("o")
+    runtime        = $Runtime
+}
+$buildStampJson = $buildStamp | ConvertTo-Json
+Write-Host "Build stamp: commit=$buildCommitShort dirty=$buildDirty branch=$buildBranch"
+
+# ---------------------------------------------------------------------------
 # Resolve the paths, and refuse to continue if any of them is missing.
 # ---------------------------------------------------------------------------
 
@@ -256,6 +290,11 @@ dotnet publish $projectPath -c Release -r $Runtime -o $publishDir /p:SelfContain
 if ($LASTEXITCODE -ne 0) { Fail "dotnet publish failed." }
 
 Copy-Item -Force -Recurse "$publishDir\*" $packageRoot
+
+# Provenance stamp inside the package (read by the app at startup).
+$buildInfoPath = Join-Path $packageRoot "build-info.json"
+[IO.File]::WriteAllText($buildInfoPath, $buildStampJson, (New-Object Text.UTF8Encoding($false)))
+
 Copy-Item -Force $packageManifest (Join-Path $packageRoot "AppxManifest.xml")
 Copy-Item -Force $widgetsManifest $packageRoot
 if (Test-Path $assetsDir) { Copy-Item -Force -Recurse $assetsDir (Join-Path $packageRoot "Assets") }
@@ -420,6 +459,12 @@ finally {
 
 Write-Host "MSIX created: $msixPath"
 Write-Host "PFX created:  $resolvedPfxPath"
+
+# Stamp next to the MSIX as well, and print it for the build log.
+[IO.File]::WriteAllText((Join-Path $msixOutDir "build-info.json"), $buildStampJson, (New-Object Text.UTF8Encoding($false)))
+Write-Host ""
+Write-Host "Build stamp:"
+Write-Host $buildStampJson
 Write-Host ""
 Write-Host "The PFX contains a private key. It is not committed to the repository."
 Write-Host "Install the public certificate with build/install-cert.ps1 before installing the package."

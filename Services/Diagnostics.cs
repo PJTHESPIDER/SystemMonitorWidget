@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 
 namespace System_Monitor.Services
 {
@@ -507,6 +508,75 @@ namespace System_Monitor.Services
     /// explicit inventory export, where the user has asked for it.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// Formats the build provenance stamp written into the package as
+    /// <c>build-info.json</c> (see build\Create-TestMsix.ps1). Pure
+    /// functions over the JSON text so they can be unit-tested without a
+    /// filesystem. Any parse failure yields "build unknown"; callers must
+    /// never let stamp reading throw or block startup.
+    /// </summary>
+    public static class BuildStamp
+    {
+        /// <summary>Stamp text when no usable build-info.json is available.</summary>
+        public const string Unknown = "build unknown";
+
+        /// <summary>
+        /// Formats build-info.json content as "build &lt;shortHash&gt;" or
+        /// "build &lt;shortHash&gt;-dirty". Returns <see cref="Unknown"/>
+        /// for null/empty/malformed input or a missing commitShort.
+        /// </summary>
+        public static string FormatBuildStamp(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return Unknown;
+
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    return Unknown;
+                if (!root.TryGetProperty("commitShort", out var shortElement)
+                    || shortElement.ValueKind != JsonValueKind.String)
+                    return Unknown;
+
+                var shortHash = shortElement.GetString();
+                if (string.IsNullOrWhiteSpace(shortHash))
+                    return Unknown;
+
+                var dirty = root.TryGetProperty("dirty", out var dirtyElement)
+                    && dirtyElement.ValueKind == JsonValueKind.True;
+                return dirty ? $"build {shortHash}-dirty" : $"build {shortHash}";
+            }
+            catch
+            {
+                return Unknown;
+            }
+        }
+
+        /// <summary>
+        /// Reads build-info.json from <paramref name="directory"/> (the app
+        /// install directory) and formats it. Missing/unreadable/malformed
+        /// files yield <see cref="Unknown"/>; never throws.
+        /// </summary>
+        public static string ReadBuildStamp(string? directory)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(directory))
+                    return Unknown;
+                var path = Path.Combine(directory, "build-info.json");
+                if (!File.Exists(path))
+                    return Unknown;
+                return FormatBuildStamp(File.ReadAllText(path));
+            }
+            catch
+            {
+                return Unknown;
+            }
+        }
+    }
+
     public static class DiagnosticDetail
     {
         /// <summary>

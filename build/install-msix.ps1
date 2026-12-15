@@ -16,7 +16,8 @@
 [CmdletBinding()]
 param(
     [string] $OutputFolder = "msix-output",
-    [string] $PackageName = "com.test.systemmonitor"
+    [string] $PackageName = "com.test.systemmonitor",
+    [switch] $AllowDowngrade
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,6 +30,58 @@ $msixPath = Join-Path $outputDir "SystemMonitor.msix"
 
 if (-not (Test-Path $msixPath)) {
     Fail "Package not found: $msixPath`nRun build/Create-TestMsix.ps1 first."
+}
+
+# --- Version + provenance guard (before touching the installed package) ----
+# Read the candidate version from the MSIX manifest and the installed
+# version from the package registration. Refuse a downgrade unless
+# -AllowDowngrade is passed. Print both versions and the build stamp.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$msixVersion = $null
+try {
+    $zip = [IO.Compression.ZipFile]::OpenRead($msixPath)
+    try {
+        $entry = $zip.Entries | Where-Object { $_.FullName -eq "AppxManifest.xml" } | Select-Object -First 1
+        if ($entry) {
+            $reader = New-Object IO.StreamReader($entry.Open())
+            try { $manifestText = $reader.ReadToEnd() } finally { $reader.Close() }
+            $manifestXml = New-Object Xml.XmlDocument
+            $manifestXml.LoadXml($manifestText)
+            $ns = New-Object Xml.XmlNamespaceManager($manifestXml.NameTable)
+            $ns.AddNamespace("f", "http://schemas.microsoft.com/appx/manifest/foundation/windows10")
+            $identity = $manifestXml.SelectSingleNode("/f:Package/f:Identity", $ns)
+            if ($identity) { $msixVersion = $identity.GetAttribute("Version") }
+        }
+    }
+    finally { $zip.Dispose() }
+}
+catch {
+    Fail "Cannot read version from $msixPath`: $($_.Exception.Message)"
+}
+if ([string]::IsNullOrWhiteSpace($msixVersion)) {
+    Fail "Cannot determine version from $msixPath manifest."
+}
+
+$installedBefore = Get-AppxPackage -Name $PackageName -ErrorAction SilentlyContinue
+$installedVersionText = if ($installedBefore) { $installedBefore.Version.ToString() } else { "(not installed)" }
+Write-Host "Installed version: $installedVersionText"
+Write-Host "Candidate version: $msixVersion"
+
+$stampPath = Join-Path $outputDir "build-info.json"
+if (Test-Path $stampPath) {
+    Write-Host "Build stamp:"
+    Get-Content -LiteralPath $stampPath | ForEach-Object { Write-Host "  $_" }
+}
+else {
+    Write-Host "Build stamp: (no build-info.json next to the MSIX)"
+}
+
+if ($installedBefore -and -not $AllowDowngrade) {
+    $candidate = [Version]$msixVersion
+    $installed = [Version]$installedBefore.Version.ToString()
+    if ($candidate -lt $installed) {
+        Fail "Refusing downgrade from $installed to $candidate. Pass -AllowDowngrade to override."
+    }
 }
 
 # Remove the previous installation if there is one, so a reinstall does not
