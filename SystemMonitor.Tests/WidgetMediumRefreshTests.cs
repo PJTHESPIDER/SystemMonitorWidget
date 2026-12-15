@@ -348,6 +348,35 @@ public class WidgetMediumRefreshTests
     }
 
     [Fact]
+    public void MediumTemplate_AllFourTitlesShareIdenticalStyle()
+    {
+        // The four row titles must be indistinguishable in style: same
+        // size, weight and spacing. (They already are; this guards drift.
+        // "Memory" only looks larger because it is a longer word than the
+        // CPU/GPU acronyms at the same font size.)
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
+
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var titles = new[] { "CPU", "GPU", "Memory", "Storage" }
+            .Select(title => Descendants(body).First(e =>
+                e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("text", out var text)
+                && text.GetString() == title))
+            .ToArray();
+
+        foreach (var title in titles)
+        {
+            Assert.Equal("Bolder", title.GetProperty("weight").GetString());
+            Assert.Equal("Default", title.GetProperty("size").GetString());
+            Assert.Equal("None", title.GetProperty("spacing").GetString());
+            Assert.False(title.TryGetProperty("color", out _));
+            Assert.False(title.TryGetProperty("isSubtle", out _));
+        }
+    }
+
+    [Fact]
     public void MediumTemplate_BarsUseWeightedColumnsWithThemeStyles()
     {
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
