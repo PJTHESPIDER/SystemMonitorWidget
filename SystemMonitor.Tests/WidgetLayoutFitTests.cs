@@ -715,6 +715,51 @@ public class WidgetLayoutFitTests
         Assert.DoesNotContain("#", template);
     }
 
+    [Fact]
+    public void LargeTemplate_FourBlocksCarrySeparatorsAndCpuDoesNot()
+    {
+        // Live-board finding: "separator": true draws a full-width line
+        // above the block. GPU, Memory, Storage and Network carry it;
+        // CPU (first block) does not. Small/Medium carry none.
+        using var document = System.Text.Json.JsonDocument.Parse(
+            WidgetTemplates.BuildTemplate(WidgetLayoutSize.Large));
+        var body = document.RootElement.GetProperty("body");
+        var categories = body.EnumerateArray()
+            .Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
+                && e.TryGetProperty("items", out var items) && items.GetArrayLength() > 0)
+            .ToArray();
+        Assert.Equal(5, categories.Length);
+        Assert.False(categories[0].TryGetProperty("separator", out _));
+        foreach (var block in categories.Skip(1))
+        {
+            Assert.True(block.GetProperty("separator").GetBoolean());
+            Assert.Equal("None", block.GetProperty("spacing").GetString());
+        }
+
+        Assert.DoesNotContain("separator", WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small));
+        Assert.DoesNotContain("separator", WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium));
+    }
+
+    [Theory]
+    [InlineData(WidgetLayoutSize.Small)]
+    [InlineData(WidgetLayoutSize.Medium)]
+    [InlineData(WidgetLayoutSize.Large)]
+    public void NoTemplateUsesBorderOrPanelTreatments(WidgetLayoutSize size)
+    {
+        // Live-board finding: showBorder/roundedCorners have no visible
+        // effect and emphasis-style outer panels are unreliable. The
+        // shipped templates must not use them; dividers are the
+        // separator property instead. Bar-track Emphasis containers
+        // inside blocks are not outer panels and stay allowed, so this
+        // checks the border properties and lowercase panel styles only.
+        var template = WidgetTemplates.BuildTemplate(size);
+        Assert.DoesNotContain("showBorder", template);
+        Assert.DoesNotContain("roundedCorners", template);
+        Assert.DoesNotContain("\"style\": \"emphasis\"", template);
+        Assert.DoesNotContain("\"style\": \"default\"", template);
+    }
+
     // =====================================================================
     // The Medium card's four rows fit the board height budget
     // =====================================================================
@@ -944,12 +989,13 @@ public class WidgetLayoutFitTests
     /// block), all three extra-GPU lines, and at least 6 px per stretch
     /// gap (6 gaps):
     /// stale 16 + CPU 67 + GPU (54 + 3×16 extras) + Memory 54 +
-    /// Storage 54 + Network 54 + gaps 36 = 383 px, inside 416 px.
+    /// Storage 54 + Network 54 + gaps 36 + separators 16 = 399 px, inside 416 px.
     /// Measured constants: Default 19, Small 16, bar 19, card 462,
     /// header inset 46 (assumed same as Medium). Assumed constants:
     /// Enable button 32 (not measured; Step 1 found no Enable button
     /// on screen), minimum gap 6 per stretch gap. The Network block
     /// is title 19 + label 16 + value 19 = 54 (was one Small line, 16).
+    /// Separator cost assumed 4px, not measured (4 separators x 4 = 16).
     /// </summary>
     [Fact]
     public void LargeTemplate_WorstCaseFitsHeightBudget()
@@ -961,6 +1007,8 @@ public class WidgetLayoutFitTests
         const int assumedButtonHeightPx = 32;
         const int minGapPx = 6;
         const int gapCount = 6;
+        const int separatorPx = 4;
+        const int separatorCount = 4;
 
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Large);
         using var document = JsonDocument.Parse(template);
@@ -993,7 +1041,8 @@ public class WidgetLayoutFitTests
         var networkPx = defaultLinePx + smallLinePx + defaultLinePx;
 
         var gapsPx = minGapPx * gapCount;
-        var totalPx = stalePx + cpuHeroPx + gpuHeroPx + memoryPx + storagePx + networkPx + gapsPx;
+        var separatorsPx = separatorPx * separatorCount;
+        var totalPx = stalePx + cpuHeroPx + gpuHeroPx + memoryPx + storagePx + networkPx + gapsPx + separatorsPx;
 
         // The template must actually carry the counted parts.
         Assert.Contains("${cpuPercentMedium}", template);
@@ -1007,6 +1056,7 @@ public class WidgetLayoutFitTests
         Assert.Contains("${gpuExtra3}", template);
         Assert.Contains("${netDown}", template);
         Assert.Contains("${netUp}", template);
+        Assert.Equal(4, template.Split("\"separator\": true").Length - 1);
 
         Assert.True(totalPx <= budgetPx,
             $"Large worst-case content estimates {totalPx}px, over the {budgetPx}px budget; the board clips the Network block.");

@@ -863,6 +863,7 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
+              "separator": true,
               "spacing": "None",
               "$when": "${gpuSectionPresent}",
               "items": [
@@ -1006,6 +1007,7 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
+              "separator": true,
               "spacing": "None",
               "items": [
                 {
@@ -1074,6 +1076,7 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
+              "separator": true,
               "spacing": "None",
               "items": [
                 {
@@ -1142,6 +1145,7 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
+              "separator": true,
               "spacing": "None",
               "items": [
                 { "type": "TextBlock", "text": "Network", "weight": "Bolder", "size": "Default", "spacing": "None" },
