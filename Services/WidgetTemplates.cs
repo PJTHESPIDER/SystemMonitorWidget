@@ -701,7 +701,7 @@ namespace System_Monitor.Services
 
         /// <summary>
         /// The large layout: hero CPU and GPU blocks, full-width
-        /// Memory and Storage blocks, and a network footer, in the
+        /// Memory and Storage blocks, and a titled Network block, in the
         /// refreshed Medium style.
         ///
         /// <para>
@@ -720,10 +720,12 @@ namespace System_Monitor.Services
         /// 0.1.16.0, via widget-card-measure.ps1). Assuming the same
         /// 46 px header inset measured on Medium, the body region is
         /// 416 px. The worst case (stale line + Enable + three extra
-        /// GPUs + minimum gaps) estimates about 281 px; see the budget
+        /// GPUs + minimum gaps) estimates about 383 px; see the budget
         /// test in WidgetLayoutFitTests. Memory and Storage are stacked
         /// full-width blocks (title, bar, detail) rather than a
-        /// side-by-side pair, mirroring the hero blocks.
+        /// side-by-side pair, mirroring the hero blocks. The Network
+        /// block is title (19) + label/value columns (16 + 19) = 54 px,
+        /// replacing the former one-line footer (16 px).
         /// </para>
         /// </summary>
         public const string LargeTemplate = """
@@ -1142,6 +1144,7 @@ namespace System_Monitor.Services
               "type": "Container",
               "spacing": "None",
               "items": [
+                { "type": "TextBlock", "text": "Network", "weight": "Bolder", "size": "Default", "spacing": "None" },
                 {
                   "type": "ColumnSet",
                   "spacing": "None",
@@ -1150,29 +1153,16 @@ namespace System_Monitor.Services
                       "type": "Column",
                       "width": "stretch",
                       "items": [
-                        {
-                          "type": "RichTextBlock",
-                          "spacing": "None",
-                          "inlines": [
-                            { "type": "TextRun", "text": "Download ", "size": "Small", "isSubtle": true },
-                            { "type": "TextRun", "text": "${netDown}", "size": "Small", "isSubtle": true }
-                          ]
-                        }
+                        { "type": "TextBlock", "text": "Download", "size": "Small", "isSubtle": true, "spacing": "None" },
+                        { "type": "TextBlock", "text": "${netDown}", "weight": "Bolder", "size": "Default", "spacing": "None" }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "auto",
-                      "spacing": "Medium",
+                      "width": "stretch",
                       "items": [
-                        {
-                          "type": "RichTextBlock",
-                          "spacing": "None",
-                          "inlines": [
-                            { "type": "TextRun", "text": "Upload ", "size": "Small", "isSubtle": true },
-                            { "type": "TextRun", "text": "${netUp}", "size": "Small", "isSubtle": true }
-                          ]
-                        }
+                        { "type": "TextBlock", "text": "Upload", "size": "Small", "isSubtle": true, "spacing": "None" },
+                        { "type": "TextBlock", "text": "${netUp}", "weight": "Bolder", "size": "Default", "spacing": "None" }
                       ]
                     }
                   ]

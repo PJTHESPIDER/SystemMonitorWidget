@@ -360,7 +360,7 @@ public class WidgetLayoutFitTests
     public void SectionMetricsStayTightToTheirHeadings(WidgetLayoutSize size)
     {
         // The refreshed Large layout binds the Medium keys, so the
-        // percent TextBlocks and the network RichTextBlocks are checked
+        // percent TextBlocks and the network value TextBlocks are checked
         // for tight (None) spacing on Large only.
         using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(size));
         var body = document.RootElement.GetProperty("body");
@@ -378,16 +378,12 @@ public class WidgetLayoutFitTests
             Assert.Equal("None", metrics.GetProperty("spacing").GetString());
         }
 
-        // The network figures are TextRuns inside RichTextBlocks; the
-        // block carries the spacing, the runs do not.
+        // The network values are TextBlocks in the titled Network block;
+        // each carries tight (None) spacing like the other metrics.
         foreach (var binding in new[] { "${netDown}", "${netUp}" })
         {
-            var block = Descendants(body).First(element =>
-                element.ValueKind == System.Text.Json.JsonValueKind.Object
-                && element.TryGetProperty("type", out var type)
-                && type.GetString() == "RichTextBlock"
-                && ContainsText(element, binding));
-            Assert.Equal("None", block.GetProperty("spacing").GetString());
+            var value = FindNestedTextElement(body, binding);
+            Assert.Equal("None", value.GetProperty("spacing").GetString());
         }
     }
 
@@ -948,7 +944,12 @@ public class WidgetLayoutFitTests
     /// block), all three extra-GPU lines, and at least 6 px per stretch
     /// gap (6 gaps):
     /// stale 16 + CPU 67 + GPU (54 + 3×16 extras) + Memory 54 +
-    /// Storage 54 + Network 16 + gaps 36 = 281 px, inside 416 px.
+    /// Storage 54 + Network 54 + gaps 36 = 383 px, inside 416 px.
+    /// Measured constants: Default 19, Small 16, bar 19, card 462,
+    /// header inset 46 (assumed same as Medium). Assumed constants:
+    /// Enable button 32 (not measured; Step 1 found no Enable button
+    /// on screen), minimum gap 6 per stretch gap. The Network block
+    /// is title 19 + label 16 + value 19 = 54 (was one Small line, 16).
     /// </summary>
     [Fact]
     public void LargeTemplate_WorstCaseFitsHeightBudget()
@@ -988,8 +989,8 @@ public class WidgetLayoutFitTests
         var memoryPx = defaultLinePx + barHeightPx + smallLinePx;
         var storagePx = defaultLinePx + barHeightPx + smallLinePx;
 
-        // Network footer: one stats line.
-        var networkPx = smallLinePx;
+        // Network block: title (Default) + label (Small) + value (Default).
+        var networkPx = defaultLinePx + smallLinePx + defaultLinePx;
 
         var gapsPx = minGapPx * gapCount;
         var totalPx = stalePx + cpuHeroPx + gpuHeroPx + memoryPx + storagePx + networkPx + gapsPx;
@@ -1008,7 +1009,7 @@ public class WidgetLayoutFitTests
         Assert.Contains("${netUp}", template);
 
         Assert.True(totalPx <= budgetPx,
-            $"Large worst-case content estimates {totalPx}px, over the {budgetPx}px budget; the board clips the footer.");
+            $"Large worst-case content estimates {totalPx}px, over the {budgetPx}px budget; the board clips the Network block.");
     }
 
     [Fact]
@@ -1051,7 +1052,7 @@ public class WidgetLayoutFitTests
             Assert.Equal(percentBinding, lastColumnText);
         }
 
-        // Memory comes before Storage, and both before the Network footer.
+        // Memory comes before Storage, and both before the Network block.
         var memoryAt = template.IndexOf("\"text\": \"Memory\"", StringComparison.Ordinal);
         var storageAt = template.IndexOf("\"text\": \"Storage\"", StringComparison.Ordinal);
         var networkAt = template.IndexOf("${netDown}", StringComparison.Ordinal);
@@ -1059,17 +1060,83 @@ public class WidgetLayoutFitTests
             "Expected Memory, then Storage, then Network.");
     }
 
+    [Fact]
+    public void LargeTemplate_NetworkIsATitledTwoColumnBlock()
+    {
+        // The Network block mirrors the other blocks: a Bolder Default
+        // title, then two stretch columns (spacing None) each holding a
+        // subtle Small label above a Bolder Default value bound to the
+        // existing payload keys. No new keys, no arrows, no bars.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Large);
+        using var document = System.Text.Json.JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var networkBlock = Descendants(body).First(element =>
+            element.ValueKind == System.Text.Json.JsonValueKind.Object
+            && element.TryGetProperty("type", out var type)
+            && type.GetString() == "Container"
+            && element.TryGetProperty("items", out var items)
+            && items.GetArrayLength() > 0
+            && ContainsText(element, "${netDown}"));
+        Assert.Equal("None", networkBlock.GetProperty("spacing").GetString());
+
+        var items = networkBlock.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(2, items.Length);
+
+        var title = items[0];
+        Assert.Equal("TextBlock", title.GetProperty("type").GetString());
+        Assert.Equal("Network", title.GetProperty("text").GetString());
+        Assert.Equal("Bolder", title.GetProperty("weight").GetString());
+        Assert.Equal("Default", title.GetProperty("size").GetString());
+        Assert.Equal("None", title.GetProperty("spacing").GetString());
+
+        var columnSet = items[1];
+        Assert.Equal("ColumnSet", columnSet.GetProperty("type").GetString());
+        Assert.Equal("None", columnSet.GetProperty("spacing").GetString());
+        var columns = columnSet.GetProperty("columns").EnumerateArray().ToArray();
+        Assert.Equal(2, columns.Length);
+
+        foreach (var (column, label, binding) in new[]
+        {
+            (columns[0], "Download", "${netDown}"),
+            (columns[1], "Upload", "${netUp}"),
+        })
+        {
+            Assert.Equal("stretch", column.GetProperty("width").GetString());
+            var columnItems = column.GetProperty("items").EnumerateArray().ToArray();
+            Assert.Equal(2, columnItems.Length);
+
+            Assert.Equal("TextBlock", columnItems[0].GetProperty("type").GetString());
+            Assert.Equal(label, columnItems[0].GetProperty("text").GetString());
+            Assert.Equal("Small", columnItems[0].GetProperty("size").GetString());
+            Assert.True(columnItems[0].GetProperty("isSubtle").GetBoolean());
+            Assert.Equal("None", columnItems[0].GetProperty("spacing").GetString());
+
+            Assert.Equal("TextBlock", columnItems[1].GetProperty("type").GetString());
+            Assert.Equal(binding, columnItems[1].GetProperty("text").GetString());
+            Assert.Equal("Bolder", columnItems[1].GetProperty("weight").GetString());
+            Assert.Equal("Default", columnItems[1].GetProperty("size").GetString());
+            Assert.Equal("None", columnItems[1].GetProperty("spacing").GetString());
+        }
+
+        // The former one-line footer is gone: no RichTextBlock network
+        // runs and no trailing-space labels remain.
+        Assert.DoesNotContain("Download ", template);
+        Assert.DoesNotContain("Upload ", template);
+    }
+
     [Theory]
     [InlineData(WidgetLayoutSize.Small)]
     [InlineData(WidgetLayoutSize.Medium)]
     public void NetworkFigures_AreOnlyOnLarge(WidgetLayoutSize size)
     {
-        // Network is a Large-only footer: Small and Medium must not bind
-        // the network keys.
+        // Network is a Large-only block: Small and Medium must not bind
+        // the network keys or carry its title/labels.
         var template = WidgetTemplates.BuildTemplate(size);
 
         Assert.DoesNotContain("${netDown}", template);
         Assert.DoesNotContain("${netUp}", template);
+        Assert.DoesNotContain("\"text\": \"Network\"", template);
         Assert.DoesNotContain("\"text\": \"Download\"", template);
         Assert.DoesNotContain("\"text\": \"Upload\"", template);
     }
