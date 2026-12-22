@@ -232,10 +232,12 @@ public class WidgetLayoutFitTests
         // The refreshed Small layout is a 2x2 grid without bars: two
         // ColumnSets (rows), two stretch columns each (cells), the
         // second column carrying the Large gutter spacing, and Small
-        // spacing between the rows. Each cell is a title row (title |
-        // percent, percent LAST) and one detail line. Row 1 is CPU |
-        // GPU, row 2 is Memory | Storage. (The bar grid at 15d49e5 was
-        // clipped on the live board: a bar row costs 19 px, not 11 px.)
+        // spacing between the rows. Each cell is a panel wrapping a
+        // 5/90/5 ColumnSet; the middle column holds a title row
+        // (title | percent, percent LAST) and the detail line(s).
+        // Row 1 is CPU | GPU, row 2 is Memory | Storage. (The bar
+        // grid at 15d49e5 was clipped on the live board: a bar row
+        // costs 19 px, not 11 px.)
         using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small));
         var body = document.RootElement.GetProperty("body");
 
@@ -263,7 +265,12 @@ public class WidgetLayoutFitTests
             foreach (var cell in cells)
             {
                 Assert.Equal("stretch", cell.GetProperty("width").GetString());
-                var items = cell.GetProperty("items").EnumerateArray().ToArray();
+                // Each cell holds the single cell panel Container; the
+                // cell's content items are the panel's middle column.
+                var panel = cell.GetProperty("items").EnumerateArray().First(e =>
+                    e.ValueKind == JsonValueKind.Object
+                    && e.TryGetProperty("type", out var t) && t.GetString() == "Container");
+                var items = CellItems(panel);
 
                 // Title row: bold Default title first, percent last, and
                 // nothing else (no Enable in the title row).
@@ -297,6 +304,73 @@ public class WidgetLayoutFitTests
         }
 
         Assert.Equal(4, cellIndex);
+
+        // Panel structure: the four cell panels are Watchlist-style
+        // Emphasis panels (style Emphasis, roundedCorners true,
+        // minHeight 38px, verticalContentAlignment Center, spacing
+        // None). Each panel's single item is a ColumnSet (spacing
+        // None) with 5/90/5 columns; the side columns hold only a
+        // spacer TextBlock (text " ", size ExtraSmall, spacing
+        // None) and the middle column holds the cell's content
+        // items (4, 2, 2 and 2 for CPU, GPU, Memory, Storage). The
+        // GPU panel is gated on gpuDevicePresent.
+        var panels = Descendants(body)
+            .Where(e => e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
+                && e.TryGetProperty("minHeight", out _))
+            .ToArray();
+        Assert.Equal(4, panels.Length);
+
+        var expectedItemCounts = new[] { 4, 2, 2, 2 };
+        for (var i = 0; i < panels.Length; i++)
+        {
+            var panel = panels[i];
+            Assert.Equal("Emphasis", panel.GetProperty("style").GetString());
+            Assert.True(panel.GetProperty("roundedCorners").GetBoolean());
+            Assert.Equal("38px", panel.GetProperty("minHeight").GetString());
+            Assert.Equal("Center", panel.GetProperty("verticalContentAlignment").GetString());
+            Assert.Equal("None", panel.GetProperty("spacing").GetString());
+
+            // Each panel's single item is the 5/90/5 ColumnSet.
+            var wrapperItems = panel.GetProperty("items").EnumerateArray().ToArray();
+            Assert.Single(wrapperItems);
+            var wrapper = wrapperItems[0];
+            Assert.Equal("ColumnSet", wrapper.GetProperty("type").GetString());
+            Assert.Equal("None", wrapper.GetProperty("spacing").GetString());
+            var wrapperColumns = wrapper.GetProperty("columns").EnumerateArray().ToArray();
+            Assert.Equal(3, wrapperColumns.Length);
+            Assert.Equal(5, wrapperColumns[0].GetProperty("width").GetInt32());
+            Assert.Equal(90, wrapperColumns[1].GetProperty("width").GetInt32());
+            Assert.Equal(5, wrapperColumns[2].GetProperty("width").GetInt32());
+
+            // The side columns hold only a spacer TextBlock.
+            foreach (var side in new[] { wrapperColumns[0], wrapperColumns[2] })
+            {
+                var sideItems = side.GetProperty("items").EnumerateArray().ToArray();
+                Assert.Single(sideItems);
+                Assert.Equal("TextBlock", sideItems[0].GetProperty("type").GetString());
+                Assert.Equal(" ", sideItems[0].GetProperty("text").GetString());
+                Assert.Equal("ExtraSmall", sideItems[0].GetProperty("size").GetString());
+                Assert.Equal("None", sideItems[0].GetProperty("spacing").GetString());
+            }
+
+            // The middle column holds the cell's content items.
+            var middleItems = wrapperColumns[1].GetProperty("items").EnumerateArray().ToArray();
+            Assert.Equal(expectedItemCounts[i], middleItems.Length);
+        }
+
+        // The GPU panel is gated on gpuDevicePresent; the others are not.
+        foreach (var panel in panels)
+        {
+            if (ContainsText(panel, "${gpuVramSmall}"))
+            {
+                Assert.Equal("${gpuDevicePresent}", panel.GetProperty("$when").GetString());
+            }
+            else
+            {
+                Assert.False(panel.TryGetProperty("$when", out _));
+            }
+        }
     }
 
     [Fact]
@@ -342,18 +416,23 @@ public class WidgetLayoutFitTests
     [Fact]
     public void SmallLayout_GpuCellContentsAreGatedOnGpuDevicePresent()
     {
-        // With no GPU, only the GPU cell's contents hide; the empty
-        // column stays so the Memory/Storage row keeps its alignment.
-        // Each of the cell's two items (title row, detail) carries the
-        // gate.
+        // With no GPU, the GPU panel Container (and its contents)
+        // hides; the empty column stays so the Memory/Storage row
+        // keeps its alignment. The gate is on the panel Container;
+        // each of the cell's two items (title row, detail) still
+        // carries the gate.
         using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small));
         var body = document.RootElement.GetProperty("body");
 
-        var gpuCell = Descendants(body).First(e =>
+        var gpuPanel = Descendants(body).First(e =>
             e.ValueKind == System.Text.Json.JsonValueKind.Object
-            && e.TryGetProperty("type", out var t) && t.GetString() == "Column"
+            && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
             && ContainsText(e, "${gpuVramSmall}"));
-        var items = gpuCell.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal("${gpuDevicePresent}", gpuPanel.GetProperty("$when").GetString());
+
+        // The cell's two items (title row, detail) sit in the
+        // panel's middle column.
+        var items = CellItems(gpuPanel);
         Assert.Equal(2, items.Length);
         foreach (var item in items)
         {
@@ -646,6 +725,18 @@ public class WidgetLayoutFitTests
         return columns[1].GetProperty("items").EnumerateArray().ToArray();
     }
 
+    // Small cell panel Containers wrap their original items in a
+    // 5/90/5 ColumnSet (panel padding). This returns the middle
+    // (90) column's items: the cell's content items.
+    private static System.Text.Json.JsonElement[] CellItems(
+        System.Text.Json.JsonElement cellPanelContainer)
+    {
+        var wrapper = cellPanelContainer.GetProperty("items")[0];
+        var columns = wrapper.GetProperty("columns").EnumerateArray().ToArray();
+        var middle = columns.First(c => c.GetProperty("width").GetInt32() == 90);
+        return middle.GetProperty("items").EnumerateArray().ToArray();
+    }
+
     private static System.Text.Json.JsonElement FindNestedTextElement(
         System.Text.Json.JsonElement element,
         string text) =>
@@ -814,16 +905,13 @@ public class WidgetLayoutFitTests
     {
         // Live-board findings: showBorder has no visible effect, and
         // only Emphasis outer panels render (probe 0.1.21.0). Forbidden
-        // everywhere: showBorder, Accent/Good/Default-styled containers
-        // used as panels. Emphasis is allowed ONLY on:
-        //   - Large's five block Containers (minHeight 66px panels),
-        //   - Medium's four row Containers (minHeight 56px panels),
-        //   - Small's four cell panel Containers (minHeight 38px panels),
-        //   - the existing bar empty-track Containers (Emphasis, no minHeight).
-        // Accent-styled containers are bar fills only (no minHeight).
+        // everywhere: showBorder and Accent/Good/Default-styled
+        // containers used as panels. Emphasis is the only panel style;
+        // Accent is allowed only on bar fills (no minHeight).
         // No hex colors may appear in any template.
         var template = WidgetTemplates.BuildTemplate(size);
         Assert.DoesNotContain("#", template);
+        Assert.DoesNotContain("showBorder", template);
 
         using var document = System.Text.Json.JsonDocument.Parse(template);
         var body = document.RootElement.GetProperty("body");
@@ -832,19 +920,17 @@ public class WidgetLayoutFitTests
             && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
             && e.TryGetProperty("style", out _)).ToArray();
 
-        // Every styled container must use Emphasis only — Accent/Good/Default
-        // and showBorder are forbidden on any container that could be rendered
-        // as a panel. Emphasis is allowed ONLY on Large's five block Containers,
-        // Medium's four row Containers, Small's four cell panel Containers, and
-        // on the existing bar empty-track Containers.
+        // Every styled container must use Emphasis only; Accent is
+        // allowed only on bar fills (no minHeight). Good and Default
+        // are never allowed on any container.
         Assert.All(styledContainers, c =>
         {
             var style = c.GetProperty("style").GetString();
-            // Emphasis is the only allowed panel style; Accent is only allowed
+            // Emphasis is the only panel style; Accent is only allowed
             // on bar fill containers (no minHeight). Good and Default are never
             // allowed on any container.
             Assert.True(style == "Emphasis" || style == "Accent",
-                $"Unexpected style '{style}' on a container. Only Emphasis and Accent are allowed.");
+                $"Unexpected style '{style}' on a container. Only Emphasis is the panel style; Accent is only allowed on bar fills (no minHeight).");
             // Accent-styled containers must not have minHeight (they are bar fills only).
             if (style == "Accent")
             {
@@ -1036,19 +1122,27 @@ public class WidgetLayoutFitTests
     /// text spanned y=132..220) and the hard clip is the card bottom
     /// edge, 99 px below the region top. Measured line heights:
     /// Default 19, Medium-size 19, Small 16. A cell is 19 (title row) +
-    /// 16 (detail) = 35 px; the grid is 2×35 + 8 (row spacing Small) =
-    /// 78 px in the normal state, inside the 88 px region. With the
-    /// Enable button visible in the CPU detail row (button height
-    /// assumed 32 px, not measured; Adaptive Card action buttons
-    /// render with padding) the CPU cell is 19 + 32 = 51 px and the
-    /// grid is 51 + 8 + 35 = 94 px — 6 px over the 88 px region but
-    /// inside the 99 px hard clip. (The bar grid at 15d49e5 cost
-    /// 2×(19+19+16) = 108 px with the measured 19 px bar and its
-    /// second row was clipped.)
+    /// 16 (detail) = 35 px, but each cell panel has minHeight 38 px,
+    /// so a cell is max(35, 38) = 38 px and a row (the max of its
+    /// two cells) is 38 px; the grid is 2×38 + 8 (row spacing Small)
+    /// = 84 px in the normal state, inside the 88 px region.
+    /// With the Enable button visible in the CPU detail row (button
+    /// height assumed 32 px, not measured; Adaptive Card action
+    /// buttons render with padding) the CPU cell is 19 + 32 = 51 px
+    /// (over the 38 px minHeight floor) and the grid is
+    /// 51 + 38 + 8 = 97 px — 9 px over the 88 px region but inside
+    /// the 99 px hard clip.
     /// </summary>
     [Fact]
     public void SmallTemplate_GridFitsBodyRegionInNormalState()
     {
+        // Metrics (measured on the live board): the Default title
+        // line is 19 px, the Small detail line is 16 px, so a
+        // cell's content is 19 + 16 = 35 px; each cell panel has
+        // minHeight 38 px, so a cell is max(35, 38) = 38 px and a
+        // row (the max of its two cells) is 38 px; the two rows
+        // plus the 8 px row gap total 38 + 38 + 8 = 84 px, inside
+        // the 88 px body region.
         const int bodyRegionPx = 88;
         const int titleRowPx = 19;
         const int detailPx = 16;
@@ -1063,6 +1157,7 @@ public class WidgetLayoutFitTests
                 && e.TryGetProperty("type", out var t) && t.GetString() == "ColumnSet")
             .ToArray();
         Assert.Equal(2, rows.Length);
+        Assert.Equal("None", rows[0].GetProperty("spacing").GetString());
         Assert.Equal("Small", rows[1].GetProperty("spacing").GetString());
 
         var totalPx = 0;
@@ -1070,18 +1165,27 @@ public class WidgetLayoutFitTests
         {
             var cells = row.GetProperty("columns").EnumerateArray().ToArray();
             Assert.Equal(2, cells.Length);
+            // Row content: the tallest cell's content (both cells
+            // are the same in the normal state).
+            var rowContentPx = 0;
+            var minHeightPx = 0;
             foreach (var cell in cells)
             {
-                // Title row plus at least one detail item; no bars.
-                Assert.True(cell.GetProperty("items").GetArrayLength() >= 2);
                 Assert.DoesNotContain("BarFilled", cell.GetRawText());
+                Assert.DoesNotContain("BarEmpty", cell.GetRawText());
+                // Each cell holds the single cell panel Container;
+                // minHeight comes from each panel (38px).
+                var panel = cell.GetProperty("items")[0];
+                minHeightPx = int.Parse(panel.GetProperty("minHeight").GetString()!.TrimEnd("px"));
+                rowContentPx = Math.Max(rowContentPx, titleRowPx + detailPx);
             }
-            // Both cells in a row are the same height in the normal state.
-            totalPx += titleRowPx + detailPx;
+            // A row's height is max(content, minHeight).
+            totalPx += Math.Max(rowContentPx, minHeightPx);
         }
+        // Include the row gap (the second row's spacing is Small = 8 px).
         totalPx += rowGapPx;
 
-        Assert.Equal(78, totalPx);
+        Assert.Equal(84, totalPx);
         Assert.True(totalPx <= bodyRegionPx,
             $"Small grid estimates {totalPx}px, over the {bodyRegionPx}px body region; the board clips row 2.");
     }
@@ -1091,9 +1195,12 @@ public class WidgetLayoutFitTests
     {
         // Enable state: the CPU cell's detail row is counted at the
         // assumed button height (32 px, assumed, not measured), making
-        // the CPU cell 19 + 32 = 51 px and the grid 51 + 8 + 35 = 94 px.
-        // That exceeds the 88 px body region by 6 px but stays inside
-        // the 99 px hard clip (card bottom edge).
+        // the CPU cell 19 + 32 = 51 px (over the 38 px minHeight
+        // floor); every cell is floored at its panel minHeight
+        // (38px), so the row heights are 51 and 38 and the grid is
+        // 51 + 38 + 8 = 97 px — 9 px over the 88 px region but
+        // inside the 99 px hard clip (card bottom edge).
+        const int bodyRegionPx = 88;
         const int hardClipPx = 99;
         const int titleRowPx = 19;
         const int detailPx = 16;
@@ -1122,14 +1229,20 @@ public class WidgetLayoutFitTests
                 var cellDetailPx = hasInlineAction
                     ? Math.Max(detailPx, assumedButtonHeightPx)
                     : detailPx;
-                rowHeightPx = Math.Max(rowHeightPx, titleRowPx + cellDetailPx);
+                // minHeight comes from each cell panel (38px) and
+                // floors the cell: a cell's height is
+                // max(title row + detail, minHeight).
+                var panel = cell.GetProperty("items")[0];
+                var minHeightPx = int.Parse(panel.GetProperty("minHeight").GetString()!.TrimEnd("px"));
+                rowHeightPx = Math.Max(rowHeightPx, Math.Max(titleRowPx + cellDetailPx, minHeightPx));
             }
             totalPx += rowHeightPx;
         }
 
-        Assert.Equal(94, totalPx);
+        Assert.Equal(97, totalPx);
+        Assert.Equal(9, totalPx - bodyRegionPx);
         Assert.True(totalPx <= hardClipPx,
-            $"Small grid Enable-state estimates {totalPx}px, over the {hardClipPx}px hard clip.");
+            $"Small grid Enable-state estimates {totalPx}px, {totalPx - bodyRegionPx}px over the {bodyRegionPx}px body region but inside the {hardClipPx}px hard clip.");
     }
 
     /// <summary>
