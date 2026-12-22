@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
     Measures one card on the live Widgets board: its rendered text, the
-    geometry of every text run, and a screenshot cropped to the card.
+    geometry of every text run and every button, and a screenshot
+    cropped to the card.
 
 .DESCRIPTION
-    The three things are captured in the same pass, so the numbers and
+    The things are captured in the same pass, so the numbers and
     the picture describe the same rendering. Reading them separately
     invites comparing a layout that has since changed.
 
@@ -94,6 +95,33 @@ Write-Host "--- text runs (bottom edge = $([int]($rect.Y + $rect.Height))) ---"
 foreach ($r in ($runs | Sort-Object Y, X)) {
     $over = if (($r.Y + $r.H) -gt ($rect.Y + $rect.Height)) { "  << OVERFLOWS CARD" } else { "" }
     "{0,-48} x={1,4} w={2,4} y={3,4} h={4,3}{5}" -f $r.Text, $r.X, $r.W, $r.Y, $r.H, $over
+}
+
+# --- button rectangles, in board order (read-only; no clicks) ---------------
+$buttons = New-Object System.Collections.Generic.List[object]
+foreach ($e in $board.FindAll(
+    [System.Windows.Automation.TreeScope]::Descendants,
+    [System.Windows.Automation.Condition]::TrueCondition)) {
+    $c = $e.Current
+    if ($c.ControlType.ProgrammaticName -ne "ControlType.Button") { continue }
+    $r = $c.BoundingRectangle
+    if ($r.IsEmpty) { continue }
+    # Only the buttons that belong to this card.
+    if ($r.X -lt $rect.X - 2 -or $r.X -gt ($rect.X + $rect.Width)) { continue }
+    if ($r.Y -lt $rect.Y - 2 -or $r.Y -gt ($rect.Y + $rect.Height)) { continue }
+    $buttons.Add([pscustomobject]@{
+        Name = $c.Name; X = [int]$r.X; Y = [int]$r.Y; W = [int]$r.Width; H = [int]$r.Height
+    })
+}
+
+Write-Host ""
+Write-Host "--- buttons (bottom edge = $([int]($rect.Y + $rect.Height))) ---"
+if ($buttons.Count -eq 0) {
+    Write-Host "(none inside the card)"
+}
+foreach ($b in ($buttons | Sort-Object Y, X)) {
+    $over = if (($b.Y + $b.H) -gt ($rect.Y + $rect.Height)) { "  << OVERFLOWS CARD" } else { "" }
+    "{0,-48} x={1,4} y={2,4} w={3,4} h={4,3}{5}" -f $b.Name, $b.X, $b.Y, $b.W, $b.H, $over
 }
 
 # --- the screenshot ---------------------------------------------------------
