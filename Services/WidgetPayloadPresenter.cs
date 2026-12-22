@@ -250,6 +250,18 @@ namespace System_Monitor.Services
         public const string DiskPercentWarningMediumKey = "diskPercentWarningMedium";
         public const string DiskPercentAttentionMediumKey = "diskPercentAttentionMedium";
 
+        // --- Refreshed Small card keys -------------------------------------
+        // The Small layout is a 2x2 grid of compact cells. It reuses the
+        // Medium percent, clock, temperature and threshold keys; the
+        // capacity figures need a compact form with the unit written
+        // once ("12.3/15.9 GB"), because a 126 px cell has no room for
+        // the Medium "12.3 GB / 15.9 GB" form beside the label and the
+        // percent.
+
+        public const string GpuVramSmallKey = "gpuVramSmall";
+        public const string RamDetailSmallKey = "ramDetailSmall";
+        public const string DiskDetailSmallKey = "diskDetailSmall";
+
         /// <summary>
         /// Every text key the payload produces. The templates bind against
         /// exactly these names.
@@ -273,6 +285,7 @@ namespace System_Monitor.Services
             GpuPercentMediumKey, GpuDetailMediumKey, GpuModelMediumKey, GpuTempMediumKey, GpuVramMediumKey, GpuBarFilledMediumKey, GpuBarEmptyMediumKey,
             RamPercentMediumKey, RamDetailMediumKey, RamBarFilledMediumKey, RamBarEmptyMediumKey,
             DiskPercentMediumKey, DiskDetailMediumKey, DiskBarFilledMediumKey, DiskBarEmptyMediumKey,
+            GpuVramSmallKey, RamDetailSmallKey, DiskDetailSmallKey,
         };
 
         /// <summary>
@@ -551,6 +564,9 @@ namespace System_Monitor.Services
             text[GpuVramMediumKey] = FormatVramMedium(
                 UsableValueAt(gpuVramUsed.Measurement, now),
                 UsableValueAt(gpuVramTotal.Measurement, now));
+            text[GpuVramSmallKey] = FormatVramSmall(
+                UsableValueAt(gpuVramUsed.Measurement, now),
+                UsableValueAt(gpuVramTotal.Measurement, now));
 
             // The memory label and the memory figures are resolved
             // together, because the label is a claim about the same
@@ -629,6 +645,9 @@ namespace System_Monitor.Services
                 UsableValueAt(snapshot.RamUsedBytes, now),
                 UsableValueAt(snapshot.RamTotalBytes, now),
                 "GB");
+            text[RamDetailSmallKey] = FormatCapacityCompactSmall(
+                UsableValueAt(snapshot.RamUsedBytes, now),
+                UsableValueAt(snapshot.RamTotalBytes, now));
 
             // --- Disk --------------------------------------------------------
             text[DiskKey] = FormatUsage(snapshot.DiskUsedBytes, snapshot.DiskTotalBytes, snapshot.DiskPercent);
@@ -655,6 +674,9 @@ namespace System_Monitor.Services
                 UsableValueAt(snapshot.DiskUsedBytes, now),
                 UsableValueAt(snapshot.DiskTotalBytes, now),
                 "TB");
+            text[DiskDetailSmallKey] = FormatCapacityCompactSmall(
+                UsableValueAt(snapshot.DiskUsedBytes, now),
+                UsableValueAt(snapshot.DiskTotalBytes, now));
 
             // --- Network -----------------------------------------------------
             text[NetDownKey] = FormatNetworkSpeed(snapshot.NetworkDownloadBytesPerSec, now);
@@ -936,6 +958,9 @@ namespace System_Monitor.Services
             text[DiskDetailMediumKey] = MediumNotAvailable;
             text[DiskBarFilledMediumKey] = "0";
             text[DiskBarEmptyMediumKey] = "100";
+            text[GpuVramSmallKey] = MediumNotAvailable;
+            text[RamDetailSmallKey] = MediumNotAvailable;
+            text[DiskDetailSmallKey] = MediumNotAvailable;
 
             // CPU temperature setup defaults: when no snapshot is present the
             // setup status is empty and no setup flags are raised. The
@@ -1921,6 +1946,68 @@ namespace System_Monitor.Services
         /// </summary>
         internal static string FormatCapacityDetailMedium(double? usedBytes, double? totalBytes, string unit) =>
             $"{FormatCapacityOneDecimal(usedBytes, unit)} / {FormatCapacityOneDecimal(totalBytes, unit)}";
+
+        /// <summary>
+        /// The VRAM used/total figure for the refreshed Small grid, in
+        /// compact form with the unit written once ("1.4/8.0 GB"). A
+        /// missing part is shown as an em dash.
+        /// </summary>
+        internal static string FormatVramSmall(double? usedBytes, double? totalBytes) =>
+            FormatCapacityCompactSmall(usedBytes, totalBytes);
+
+        /// <summary>
+        /// A used/total capacity in compact form for the Small grid
+        /// cells: the unit is written once when both values share it
+        /// ("12.3/15.9 GB", "0.3/1.3 TB"). The unit is the total's
+        /// natural unit (largest of TB/GB/MB the total reaches); the
+        /// used figure is expressed in the same unit unless that would
+        /// round it to "0.0" while it is non-zero, in which case both
+        /// units are written ("5.0 MB / 8.0 GB"). A missing part is
+        /// shown as an em dash.
+        /// </summary>
+        internal static string FormatCapacityCompactSmall(double? usedBytes, double? totalBytes)
+        {
+            const double mb = 1024.0 * 1024;
+            const double gb = 1024.0 * mb;
+            const double tb = 1024.0 * gb;
+
+            static (double Size, string Unit) NaturalUnit(double bytes)
+            {
+                if (bytes >= tb) return (tb, "TB");
+                if (bytes >= gb) return (gb, "GB");
+                return (mb, "MB");
+            }
+
+            static string OneDecimal(double bytes, double unitSize) =>
+                (bytes / unitSize).ToString("F1", CultureInfo.InvariantCulture);
+
+            if (!usedBytes.HasValue && !totalBytes.HasValue)
+                return "—/—";
+
+            if (!usedBytes.HasValue)
+            {
+                var (size, unit) = NaturalUnit(totalBytes!.Value);
+                return $"—/{OneDecimal(totalBytes.Value, size)} {unit}";
+            }
+
+            if (!totalBytes.HasValue)
+            {
+                var (size, unit) = NaturalUnit(usedBytes.Value);
+                return $"{OneDecimal(usedBytes.Value, size)} {unit}/—";
+            }
+
+            var (totalSize, totalUnit) = NaturalUnit(totalBytes.Value);
+            var usedInTotalUnit = OneDecimal(usedBytes.Value, totalSize);
+
+            // Zero used is honestly "0.0" in the total's unit. A non-zero
+            // used that would round to "0.0" keeps its own unit instead,
+            // so both units are written.
+            if (usedBytes.Value == 0 || usedInTotalUnit != "0.0")
+                return $"{usedInTotalUnit}/{OneDecimal(totalBytes.Value, totalSize)} {totalUnit}";
+
+            var (usedSize, usedUnit) = NaturalUnit(usedBytes.Value);
+            return $"{OneDecimal(usedBytes.Value, usedSize)} {usedUnit} / {OneDecimal(totalBytes.Value, totalSize)} {totalUnit}";
+        }
 
         /// <summary>
         /// Returns the appropriate "dependency absent" reason based on installation state.

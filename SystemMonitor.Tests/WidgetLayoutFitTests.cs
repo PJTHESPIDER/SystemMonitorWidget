@@ -101,56 +101,87 @@ public class WidgetLayoutFitTests
     // =====================================================================
 
     [Theory]
-    [InlineData(WidgetLayoutSize.Small)]
     [InlineData(WidgetLayoutSize.Large)]
-    public void TheMemoryColumnTakesTheRoomTheOtherColumnsDoNotNeed(
-        WidgetLayoutSize size)
+    public void TheLargeGpuStatsLineGivesTheTempColumnTheRestOfTheRow(WidgetLayoutSize size)
     {
-        // The GPU row's Usage and Temp columns are narrow figures, so they
-        // are sized to their content ("auto") and the memory column takes
-        // the rest ("stretch"). With three "stretch" columns the memory
-        // column got about a third of the card and the figure was clipped.
-        // The refreshed Medium layout has no such three-column GPU row: it
-        // shows one percentage per row, so this check applies to Small and
-        // Large only.
+        // The refreshed Large GPU stats line is Temp (stretch) | VRAM
+        // (auto, last): the VRAM figure is sized to its content at the
+        // right edge, and the Temp column takes the room the other
+        // column does not need. (The old three-column GPU row put Usage,
+        // Temp and memory in three "stretch" columns, so the memory
+        // figure got a third of the card and was clipped.)
         var template = WidgetTemplates.BuildTemplate(size);
 
-        Assert.Contains("\"text\": \"${gpu}", template.Replace(" ", " "));
-    }
+        using var document = System.Text.Json.JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+        var statsLine = Descendants(body).First(element =>
+            element.ValueKind == System.Text.Json.JsonValueKind.Object
+            && element.TryGetProperty("type", out var type)
+            && type.GetString() == "ColumnSet"
+            && ContainsText(element, "${gpuVramMedium}"));
+        var columns = statsLine.GetProperty("columns").EnumerateArray().ToArray();
 
-    [Theory]
-    [InlineData(WidgetLayoutSize.Large)]
-    public void TheGpuRowGivesTheMemoryColumnTheRestOfTheRow(WidgetLayoutSize size)
-    {
-        // The memory column is the last column of the GPU row, and it is
-        // the only one that is "stretch": the Usage and Temp columns are
-        // "auto", so they take only what their own figures need. The
-        // refreshed Medium layout replaced this row with a single
-        // percentage, a bar and a detail line, so the check is Large-only.
-        var template = WidgetTemplates.BuildTemplate(size);
-
-        var gpuRow = GpuRowOf(template);
-        Assert.NotNull(gpuRow);
-
-        var columns = ColumnsOf(gpuRow!);
-
-        // At least one "auto" column and a "stretch" one.
-        Assert.Contains(columns, c => c == "auto");
-        Assert.Contains(columns, c => c == "stretch");
-
-        // The stretch column is the last one, which is the memory column.
-        Assert.Equal("stretch", columns.Last());
+        Assert.Equal(2, columns.Length);
+        Assert.Equal("stretch", columns[0].GetProperty("width").GetString());
+        Assert.Equal("auto", columns[1].GetProperty("width").GetString());
+        Assert.Contains(Descendants(columns[1]), e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("text", out var text)
+            && text.GetString() == "${gpuVramMedium}");
     }
 
     [Fact]
-    public void TheSmallLayoutsMemoryColumnIsNotSqueezedByAStretchSibling()
+    public void LargeTemplate_HeroBlocksHavePercentLastAndEnableBeforePercent()
     {
-        // The small layout uses "auto" columns for its figures, so the
-        // memory figure is measured by its own content rather than being
-        // given a fixed share of a row that other figures also want.
+        // CPU hero: title | Enable | percent (percent last). GPU hero:
+        // title | percent (percent last). Both titles carry the compact
+        // device name.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Large);
+
+        using var document = System.Text.Json.JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var cpuTitleRow = Descendants(body).First(e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("type", out var t) && t.GetString() == "ColumnSet"
+            && ContainsText(e, "CPU — ${cpuNameCompact}"));
+        var cpuColumns = cpuTitleRow.GetProperty("columns").EnumerateArray().ToArray();
+        Assert.Equal(3, cpuColumns.Length);
+        Assert.Contains(Descendants(cpuColumns[1]), e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet");
+        var cpuLastText = Descendants(cpuColumns[^1])
+            .Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object
+                && e.TryGetProperty("text", out var text))
+            .Select(e => e.GetProperty("text").GetString())
+            .FirstOrDefault();
+        Assert.Equal("${cpuPercentMedium}", cpuLastText);
+
+        var gpuTitleRow = Descendants(body).First(e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("type", out var t) && t.GetString() == "ColumnSet"
+            && ContainsText(e, "GPU — ${gpuNameCompact}"));
+        var gpuColumns = gpuTitleRow.GetProperty("columns").EnumerateArray().ToArray();
+        Assert.Equal(2, gpuColumns.Length);
+        var gpuLastText = Descendants(gpuColumns[^1])
+            .Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object
+                && e.TryGetProperty("text", out var text))
+            .Select(e => e.GetProperty("text").GetString())
+            .FirstOrDefault();
+        Assert.Equal("${gpuPercentMedium}", gpuLastText);
+    }
+
+    [Fact]
+    public void TheSmallLayoutShowsTheGpuVramFigureInCompactForm()
+    {
+        // The refreshed Small layout shows the GPU VRAM used/total figure
+        // in the detail part of the GPU line, in the compact one-decimal
+        // form (no model name, no percent suffix), so it fits beside the
+        // label and the percent.
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small);
 
-        Assert.Contains("\"text\": \"${gpuMemoryCapacityCompact}\"", template);
+        Assert.Contains("\"text\": \"${gpuVramSmall}\"", template);
+        Assert.DoesNotContain("${gpuMemoryCapacityCompact}", template);
     }
 
     // =====================================================================
@@ -190,109 +221,198 @@ public class WidgetLayoutFitTests
     }
 
     [Fact]
-    public void SmallLayoutKeepsItsExistingSectionGap()
+    public void SmallLayout_IsATwoByTwoGridWithPercentLastInEveryCell()
     {
-        AssertSizeLayout(
-            WidgetLayoutSize.Small,
-            "Small",
-            new[] { "${cpu}", "${gpu}", "${ramCapacityCompact}", "${diskCapacityCompact}" });
+        // The refreshed Small layout is a 2x2 grid without bars: two
+        // ColumnSets (rows), two stretch columns each (cells), the
+        // second column carrying the Large gutter spacing, and Small
+        // spacing between the rows. Each cell is a title row (title |
+        // percent, percent LAST) and one detail line. Row 1 is CPU |
+        // GPU, row 2 is Memory | Storage. (The bar grid at 15d49e5 was
+        // clipped on the live board: a bar row costs 19 px, not 11 px.)
+        using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small));
+        var body = document.RootElement.GetProperty("body");
+
+        var rows = body.EnumerateArray()
+            .Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "ColumnSet")
+            .ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal("None", rows[0].GetProperty("spacing").GetString());
+        Assert.Equal("Small", rows[1].GetProperty("spacing").GetString());
+
+        var titles = new[] { "CPU", "GPU", "Memory", "Storage" };
+        var percentBindings = new[]
+        {
+            "${cpuPercentMedium}", "${gpuPercentMedium}",
+            "${ramPercentMedium}", "${diskPercentMedium}",
+        };
+
+        var cellIndex = 0;
+        foreach (var row in rows)
+        {
+            var cells = row.GetProperty("columns").EnumerateArray().ToArray();
+            Assert.Equal(2, cells.Length);
+
+            foreach (var cell in cells)
+            {
+                Assert.Equal("stretch", cell.GetProperty("width").GetString());
+                var items = cell.GetProperty("items").EnumerateArray().ToArray();
+
+                // Title row: bold Default title first, percent last, and
+                // nothing else (no Enable in the title row).
+                var titleRow = items[0];
+                Assert.Equal("ColumnSet", titleRow.GetProperty("type").GetString());
+                var titleColumns = titleRow.GetProperty("columns").EnumerateArray().ToArray();
+                Assert.Equal(2, titleColumns.Length);
+                var title = Descendants(titleColumns[0]).First(e =>
+                    e.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && e.TryGetProperty("text", out var text)
+                    && text.GetString() == titles[cellIndex]);
+                Assert.Equal("Bolder", title.GetProperty("weight").GetString());
+                Assert.Equal("Default", title.GetProperty("size").GetString());
+                var lastColumnText = Descendants(titleColumns[^1])
+                    .Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object
+                        && e.TryGetProperty("text", out var text))
+                    .Select(e => e.GetProperty("text").GetString())
+                    .FirstOrDefault();
+                Assert.Equal(percentBindings[cellIndex], lastColumnText);
+
+                // Detail line(s): subtle Small text, no bar bindings.
+                Assert.DoesNotContain("BarFilled", cell.GetRawText());
+                Assert.DoesNotContain("BarEmpty", cell.GetRawText());
+                Assert.Contains("\"size\": \"Small\"", items[1].GetRawText());
+
+                cellIndex++;
+            }
+
+            // The second cell carries the Large gutter spacing.
+            Assert.Equal("Large", cells[1].GetProperty("spacing").GetString());
+        }
+
+        Assert.Equal(4, cellIndex);
     }
 
     [Fact]
-    public void TheSmallGpuMetricGroupsAreSeparatedFromTheirPeers()
+    public void SmallLayout_EnableIsOnlyInTheCpuDetailRow()
     {
-        // The small GPU row keeps its own ColumnSet; the separation between
-        // the GPU metric groups is carried by the columns. Only the gap
-        // before the Temp and memory groups is widened here, so the GPU
-        // label-to-first-value gap and the row-level ColumnSet spacing are
-        // left exactly as they were.
-        using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small));
+        // Exactly one Enable action, in the CPU cell's detail row (not
+        // the title row, where it truncated the CPU title on the live
+        // board), gated on the same condition as Medium. The detail row
+        // is a ColumnSet: clock-only detail (stretch) | Enable (auto).
+        // The verb is handled by SystemMonitorWidgetProvider.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small);
+
+        Assert.Equal(1, template.Split("\"action\": \"enableCpuTemperature\"").Length - 1);
+        Assert.Contains("\"$when\": \"${cpuTempShow && cpuTempAvailable == false}\"", template);
+
+        using var document = System.Text.Json.JsonDocument.Parse(template);
         var body = document.RootElement.GetProperty("body");
-        var gpuRow = FindBodyElement(body, "${gpuMemoryCapacityCompact}");
-        Assert.Equal("Small", gpuRow.GetProperty("spacing").GetString());
-        var columns = gpuRow.GetProperty("columns").EnumerateArray().ToArray();
-        Assert.Equal(4, columns.Length);
-        Assert.False(columns[0].TryGetProperty("spacing", out _));
-        Assert.False(columns[1].TryGetProperty("spacing", out _));
-        Assert.Equal("Large", columns[2].GetProperty("spacing").GetString());
-        Assert.Equal("Large", columns[3].GetProperty("spacing").GetString());
+        var enableRow = Descendants(body).First(e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("type", out var t) && t.GetString() == "ColumnSet"
+            && e.TryGetProperty("$when", out var when)
+            && when.GetString() == "${cpuTempShow && cpuTempAvailable == false}");
+        var columns = enableRow.GetProperty("columns").EnumerateArray().ToArray();
+        Assert.Equal(2, columns.Length);
+        Assert.Equal("stretch", columns[0].GetProperty("width").GetString());
+        Assert.Contains(Descendants(columns[0]), e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("text", out var text)
+            && text.GetString() == "${cpuClockMedium}");
+        Assert.Equal("auto", columns[1].GetProperty("width").GetString());
+        Assert.Contains(Descendants(columns[1]), e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet");
+
+        // The single ActionSet in the template is the one just checked,
+        // so no title row carries an action.
+        var actionSets = Descendants(body).Where(e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet").ToArray();
+        Assert.Single(actionSets);
     }
 
     [Fact]
-    public void TheSmallCpuMetricGroupsAreSeparatedFromTheirPeers()
+    public void SmallLayout_GpuCellContentsAreGatedOnGpuDevicePresent()
     {
-        // The small CPU row keeps its own ColumnSet; separation between the
-        // CPU peer metric groups uses the same treatment as the small GPU row,
-        // while the CPU label-to-first-value gap stays unchanged. The
-        // conditional temperature column keeps its own $when.
+        // With no GPU, only the GPU cell's contents hide; the empty
+        // column stays so the Memory/Storage row keeps its alignment.
+        // Each of the cell's two items (title row, detail) carries the
+        // gate.
         using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small));
         var body = document.RootElement.GetProperty("body");
-        var cpuRow = FindBodyElement(body, "${cpuTemp}");
-        Assert.Equal("Small", cpuRow.GetProperty("spacing").GetString());
-        var columns = cpuRow.GetProperty("columns").EnumerateArray().ToArray();
-        Assert.Equal(4, columns.Length);
-        Assert.False(columns[0].TryGetProperty("spacing", out _));
-        Assert.False(columns[1].TryGetProperty("spacing", out _));
-        Assert.Equal("Medium", columns[2].GetProperty("spacing").GetString());
-        Assert.Equal("Medium", columns[3].GetProperty("spacing").GetString());
+
+        var gpuCell = Descendants(body).First(e =>
+            e.ValueKind == System.Text.Json.JsonValueKind.Object
+            && e.TryGetProperty("type", out var t) && t.GetString() == "Column"
+            && ContainsText(e, "${gpuVramSmall}"));
+        var items = gpuCell.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(2, items.Length);
+        foreach (var item in items)
+        {
+            Assert.Equal("${gpuDevicePresent}", item.GetProperty("$when").GetString());
+        }
     }
 
     [Theory]
     [InlineData(WidgetLayoutSize.Large)]
     public void SectionMetricsStayTightToTheirHeadings(WidgetLayoutSize size)
     {
-        // The refreshed Medium layout binds its own Medium keys, so the
-        // original metric bindings are checked on Large only.
+        // The refreshed Large layout binds the Medium keys, so the
+        // percent TextBlocks and the network RichTextBlocks are checked
+        // for tight (None) spacing on Large only.
         using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(size));
         var body = document.RootElement.GetProperty("body");
         var metricBindings = new List<string>
         {
-            "${cpu}",
-            "${gpu}",
-            "${ramCapacityCompact}",
-            "${diskCapacityCompact}",
+            "${cpuPercentMedium}",
+            "${gpuPercentMedium}",
+            "${ramPercentMedium}",
+            "${diskPercentMedium}",
         };
-
-        if (size == WidgetLayoutSize.Large)
-        {
-            metricBindings.Add("${netDown}");
-            metricBindings.Add("${netUp}");
-        }
 
         foreach (var binding in metricBindings)
         {
             var metrics = FindNestedTextElement(body, binding);
             Assert.Equal("None", metrics.GetProperty("spacing").GetString());
         }
+
+        // The network figures are TextRuns inside RichTextBlocks; the
+        // block carries the spacing, the runs do not.
+        foreach (var binding in new[] { "${netDown}", "${netUp}" })
+        {
+            var block = Descendants(body).First(element =>
+                element.ValueKind == System.Text.Json.JsonValueKind.Object
+                && element.TryGetProperty("type", out var type)
+                && type.GetString() == "RichTextBlock"
+                && ContainsText(element, binding));
+            Assert.Equal("None", block.GetProperty("spacing").GetString());
+        }
     }
 
     [Theory]
     [InlineData(WidgetLayoutSize.Large)]
-    public void TheGpuMetricGroupsAreSeparatedFromTheirPeers(WidgetLayoutSize size)
+    public void TheLargeGpuStatsGroupsAreSeparatedFromTheirPeers(WidgetLayoutSize size)
     {
-        // The GPU section renders its peer metric groups — Usage, Temp and
-        // the memory figure — as the columns of one ColumnSet. Spacing
-        // between those groups is the per-column "spacing" property: each
-        // column carries the gap to the column before it, and the first
-        // column in a set carries none. The groups were packed with no gap,
-        // which read as crowded, so the group-to-group spacing is now set
-        // explicitly as inter-column GPU metric spacing. Only the
-        // group-to-group spacing changes; the ColumnSet's own "spacing" (the
-        // gap to the heading that precedes it) and each group's own value,
-        // which stays tight to its label, are unchanged.
+        // The refreshed Large GPU stats line renders Temp and the VRAM
+        // figure as the columns of one ColumnSet. Spacing between those
+        // groups is the per-column "spacing" property: each column
+        // carries the gap to the column before it, and the first column
+        // in a set carries none. The ColumnSet's own "spacing" (the gap
+        // to the bar that precedes it) stays None.
         using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(size));
         var body = document.RootElement.GetProperty("body");
-        var gpuMetrics = Descendants(body).First(element =>
+        var gpuStats = Descendants(body).First(element =>
             element.ValueKind == System.Text.Json.JsonValueKind.Object
             && element.TryGetProperty("type", out var type)
             && type.GetString() == "ColumnSet"
-            && ContainsText(element, "${gpuMemoryCapacityCompact}"));
-        Assert.Equal("None", gpuMetrics.GetProperty("spacing").GetString());
-        var columns = gpuMetrics.GetProperty("columns").EnumerateArray().ToArray();
-        Assert.Equal(3, columns.Length);
+            && ContainsText(element, "${gpuVramMedium}"));
+        Assert.Equal("None", gpuStats.GetProperty("spacing").GetString());
+        var columns = gpuStats.GetProperty("columns").EnumerateArray().ToArray();
+        Assert.Equal(2, columns.Length);
         Assert.False(columns[0].TryGetProperty("spacing", out _));
-        Assert.Equal("Large", columns[1].GetProperty("spacing").GetString());
-        Assert.Equal("Large", columns[2].GetProperty("spacing").GetString());
+        Assert.Equal("Medium", columns[1].GetProperty("spacing").GetString());
     }
 
     [Theory]
@@ -371,7 +491,7 @@ public class WidgetLayoutFitTests
         var gpuCategory = categories.First(category =>
             ContainsText(category, size == WidgetLayoutSize.Medium
                 ? "${gpuPercentMedium}"
-                : "Graphics (GPU) — ${gpuNameCompact}"));
+                : "GPU — ${gpuNameCompact}"));
         Assert.Equal("${gpuSectionPresent}", gpuCategory.GetProperty("$when").GetString());
     }
 
@@ -394,33 +514,46 @@ public class WidgetLayoutFitTests
             element.ValueKind == System.Text.Json.JsonValueKind.Object
             && element.TryGetProperty("type", out var type)
             && type.GetString() == "Spacer");
-        // The refreshed Medium bar filler is a single-space TextBlock inside
-        // a styled container; that is the bar, not an empty placeholder, so
-        // the whitespace check applies to Small and Large only.
-        if (size != WidgetLayoutSize.Medium)
-        {
-            Assert.DoesNotContain(Descendants(body), element =>
-                element.ValueKind == System.Text.Json.JsonValueKind.Object
-                && element.TryGetProperty("type", out var type)
-                && type.GetString() == "TextBlock"
-                && element.TryGetProperty("text", out var text)
-                && string.IsNullOrWhiteSpace(text.GetString()));
-        }
+        // The refreshed bar fillers are single-space TextBlocks inside
+        // styled containers on every size; that is the bar, not an empty
+        // placeholder. An empty-string TextBlock would be a placeholder.
+        Assert.DoesNotContain(Descendants(body), element =>
+            element.ValueKind == System.Text.Json.JsonValueKind.Object
+            && element.TryGetProperty("type", out var type)
+            && type.GetString() == "TextBlock"
+            && element.TryGetProperty("text", out var text)
+            && string.IsNullOrEmpty(text.GetString()));
 
-        if (size != WidgetLayoutSize.Medium)
+        if (size == WidgetLayoutSize.Large)
         {
-            var cpuTemperatureColumn = Descendants(body).First(element =>
+            // The refreshed Large CPU hero always shows the temperature
+            // in its stats line (missing shows "—"); the show flag gates
+            // only the Enable action, as on Medium and Small.
+            var enableAction = Descendants(body).First(element =>
                 element.ValueKind == System.Text.Json.JsonValueKind.Object
                 && element.TryGetProperty("type", out var type)
-                && type.GetString() == "Column"
-                && ContainsText(element, "${cpuTemp}"));
-            Assert.Equal("${cpuTempShow}", cpuTemperatureColumn.GetProperty("$when").GetString());
+                && type.GetString() == "ActionSet"
+                && element.GetRawText().Contains("enableCpuTemperature", StringComparison.Ordinal));
+            Assert.Equal(
+                "${cpuTempShow && cpuTempAvailable == false}",
+                enableAction.GetProperty("$when").GetString());
         }
 
         if (size == WidgetLayoutSize.Small)
         {
-            var gpuRow = FindBodyElement(body, "${gpuMemoryCapacityCompact}");
-            Assert.Equal("${gpuDevicePresent}", gpuRow.GetProperty("$when").GetString());
+            // The refreshed Small GPU cell's contents are each guarded by
+            // gpuDevicePresent (the empty column stays); the CPU
+            // temperature detail is always present (missing shows "—")
+            // and Enable carries the cpuTempShow gate.
+            var gpuCell = Descendants(body).First(element =>
+                element.ValueKind == System.Text.Json.JsonValueKind.Object
+                && element.TryGetProperty("type", out var type)
+                && type.GetString() == "Column"
+                && ContainsText(element, "${gpuVramSmall}"));
+            foreach (var item in gpuCell.GetProperty("items").EnumerateArray())
+            {
+                Assert.Equal("${gpuDevicePresent}", item.GetProperty("$when").GetString());
+            }
         }
         else if (size == WidgetLayoutSize.Medium)
         {
@@ -438,15 +571,15 @@ public class WidgetLayoutFitTests
         {
             var gpuHeading = FindNestedTextElement(
                 body,
-                "Graphics (GPU) — ${gpuNameCompact}");
+                "GPU — ${gpuNameCompact}");
             Assert.Equal("${gpuDevicePresent}", gpuHeading.GetProperty("$when").GetString());
 
-            var gpuMetrics = Descendants(body).First(element =>
+            var gpuStats = Descendants(body).First(element =>
                 element.ValueKind == System.Text.Json.JsonValueKind.Object
                 && element.TryGetProperty("type", out var type)
                 && type.GetString() == "ColumnSet"
-                && ContainsText(element, "${gpuMemoryCapacityCompact}"));
-            Assert.Equal("${gpuDevicePresent}", gpuMetrics.GetProperty("$when").GetString());
+                && ContainsText(element, "${gpuVramMedium}"));
+            Assert.Equal("${gpuDevicePresent}", gpuStats.GetProperty("$when").GetString());
         }
 
         var extraCount = size == WidgetLayoutSize.Large ? 3 : 0;
@@ -479,40 +612,17 @@ public class WidgetLayoutFitTests
     [Fact]
     public void TheSmallLayoutStillNamesTheDiskFigure()
     {
-        // The small card is 148 pixels tall and cannot carry every figure,
-        // but the disk figure it did carry was clipped off the bottom.
-        // With the action row gone there is room for it again.
+        // The refreshed Small grid keeps the Disk (Storage) cell: a
+        // whole-number percent and the compact used/total detail.
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small);
 
-        Assert.Contains("\"text\": \"${diskCapacityCompact}\"", template);
+        Assert.Contains("\"text\": \"${diskPercentMedium}\"", template);
+        Assert.Contains("\"text\": \"${diskDetailSmall}\"", template);
     }
 
     // =====================================================================
     // Helpers
     // =====================================================================
-
-    private static void AssertSizeLayout(
-        WidgetLayoutSize size,
-        string peerGap,
-        string[] peerSections)
-    {
-        using var document = System.Text.Json.JsonDocument.Parse(WidgetTemplates.BuildTemplate(size));
-        var root = document.RootElement;
-        var body = root.GetProperty("body");
-
-        Assert.Equal("Center", root.GetProperty("verticalContentAlignment").GetString());
-        if (size == WidgetLayoutSize.Large)
-        {
-            var cpuHeading = FindNestedTextElement(body, "Processor (CPU) — ${cpuNameCompact}");
-            Assert.Equal("None", cpuHeading.GetProperty("spacing").GetString());
-        }
-
-        foreach (var section in peerSections)
-        {
-            var element = FindBodyElement(body, section);
-            Assert.Equal(peerGap, element.GetProperty("spacing").GetString());
-        }
-    }
 
     private static System.Text.Json.JsonElement FindBodyElement(
         System.Text.Json.JsonElement body,
@@ -576,48 +686,37 @@ public class WidgetLayoutFitTests
         }
     }
 
-    /// <summary>
-    /// The JSON of the GPU row — the ColumnSet that binds the GPU usage,
-    /// temperature and memory figures.
-    /// </summary>
-    private static string? GpuRowOf(string template)
-    {
-        foreach (var block in BlocksOf(template))
-        {
-            if (block.Contains("\"${gpu}\"", StringComparison.Ordinal)
-                && block.Contains("\"${gpuMemoryCapacityCompact}\"", StringComparison.Ordinal))
-            {
-                return block;
-            }
-        }
+    // =====================================================================
+    // Medium template pin + no hardcoded colors (all sizes)
+    // =====================================================================
 
-        return null;
+    /// <summary>
+    /// SHA-256 of the Medium template as shipped in 0.1.14.0 (commit
+    /// 47b75e0). The Small/Large restyle must not alter Medium; if this
+    /// fails, Medium changed — investigate before updating the pin.
+    /// </summary>
+    private const string MediumTemplateSha256 = "0768230d40a0450548431651bd5d7c285a7e9ae078e8d0a2f1b41fc79b818ec4";
+
+    [Fact]
+    public void MediumTemplate_IsUnchangedFrom0_1_14_0()
+    {
+        var hash = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(WidgetTemplates.MediumTemplate)))
+            .ToLowerInvariant();
+        Assert.Equal(MediumTemplateSha256, hash);
     }
 
-    /// <summary>
-    /// The width of each column of a ColumnSet block.
-    /// </summary>
-    private static System.Collections.Generic.List<string> ColumnsOf(string block)
+    [Theory]
+    [InlineData(WidgetLayoutSize.Small)]
+    [InlineData(WidgetLayoutSize.Medium)]
+    [InlineData(WidgetLayoutSize.Large)]
+    public void NoTemplateUsesHardcodedHexColors(WidgetLayoutSize size)
     {
-        var widths = new System.Collections.Generic.List<string>();
-
-        var index = 0;
-        while (true)
-        {
-            var at = block.IndexOf("\"width\": \"", index, StringComparison.Ordinal);
-            if (at < 0)
-                break;
-
-            var start = at + "\"width\": \"".Length;
-            var end = block.IndexOf('"', start);
-            if (end < 0)
-                break;
-
-            widths.Add(block.Substring(start, end - start));
-            index = end;
-        }
-
-        return widths;
+        // Theme tokens only (default/Accent/Emphasis/Warning/Attention/
+        // subtle). A "#" hex color would break light/dark adaptation.
+        var template = WidgetTemplates.BuildTemplate(size);
+        Assert.DoesNotContain("#", template);
     }
 
     // =====================================================================
@@ -631,21 +730,28 @@ public class WidgetLayoutFitTests
     /// 40 px below the card top (header/padding), leaving 264 px of body
     /// height before the bottom edge clips. Measured line heights:
     /// Default 19, Large 27, Small 16. Medium (23) is interpolated between
-    /// Default and Large. The bar height (11) is derived from measured
-    /// gaps: 27 px between the percent bottom and the detail top, minus
-    /// two Small spacings (8 px each). Spacing: None 0, Small 8, Medium
-    /// 12, Large 16 (Adaptive Cards standard). Each row is title-row
-    /// height (tallest of title/percent/button) + bar spacing + bar +
-    /// detail spacing + detail line. The pre-fix template (Large
-    /// percents, Small spacing) estimates 70 px/row × 4 = 280 px and
-    /// fails; the fixed template estimates 50 px/row × 3 + 59 px (CPU
-    /// row with the Enable button at an assumed 32 px) = 209 px.
+    /// Default and Large. The bar height is 19 px: bar + gap = 19px
+    /// (title-top to detail-top pitch 38 minus 19px title; from
+    /// 0.1.16.0 measurements). The bar row's height is the ExtraSmall
+    /// filler text's line box inside the styled containers; all
+    /// spacings in the row are None, so there is no spacing term to
+    /// subtract. (The earlier 11 px figure was derived by subtracting
+    /// two Small spacings that do not exist in the template; it
+    /// understated every row by 8 px.) Spacing: None 0, Small 8,
+    /// Medium 12, Large 16 (Adaptive Cards standard). Each row is
+    /// title-row height (tallest of title/percent/button) + bar spacing
+    /// + bar + detail spacing + detail line. With the measured 19 px
+    /// bar and the interpolated 23 px Medium percent, the fixed
+    /// template estimates 58 px/row × 3 + 67 px (CPU row with the
+    /// Enable button at an assumed 32 px) = 241 px, inside the 264 px
+    /// budget. (With the measured 19 px Medium percent it would be
+    /// 4 × 54 = 216 px, +13 px in the Enable state.)
     /// </summary>
     [Fact]
     public void MediumTemplate_FourRowsFitHeightBudget()
     {
         const int budgetPx = 264;
-        const int barHeightPx = 11;
+        const int barHeightPx = 19;
 
         static int LineHeight(string? size) => size switch
         {
@@ -725,42 +831,311 @@ public class WidgetLayoutFitTests
     }
 
     /// <summary>
-    /// The top-level blocks of a template's body, as text.
+    /// Height budgets for the refreshed Small 2x2 grid without bars,
+    /// measured on the live board (installed 0.1.16.0, 2026-12-15, via
+    /// widget-card-measure.ps1): the Small card is 300×146 px; content
+    /// is centered in an 88 px body region (the old four-line list's
+    /// text spanned y=132..220) and the hard clip is the card bottom
+    /// edge, 99 px below the region top. Measured line heights:
+    /// Default 19, Medium-size 19, Small 16. A cell is 19 (title row) +
+    /// 16 (detail) = 35 px; the grid is 2×35 + 8 (row spacing Small) =
+    /// 78 px in the normal state, inside the 88 px region. With the
+    /// Enable button visible in the CPU detail row (button height
+    /// assumed 32 px, not measured; Adaptive Card action buttons
+    /// render with padding) the CPU cell is 19 + 32 = 51 px and the
+    /// grid is 51 + 8 + 35 = 94 px — 6 px over the 88 px region but
+    /// inside the 99 px hard clip. (The bar grid at 15d49e5 cost
+    /// 2×(19+19+16) = 108 px with the measured 19 px bar and its
+    /// second row was clipped.)
     /// </summary>
-    private static System.Collections.Generic.List<string> BlocksOf(string template)
+    [Fact]
+    public void SmallTemplate_GridFitsBodyRegionInNormalState()
     {
-        var blocks = new System.Collections.Generic.List<string>();
+        const int bodyRegionPx = 88;
+        const int titleRowPx = 19;
+        const int detailPx = 16;
+        const int rowGapPx = 8;
 
-        // A block starts at a line that opens with eight spaces and a
-        // brace, and ends at the matching close. Counting braces is enough
-        // here: the templates are plain JSON with no braces in strings.
-        var lines = template.Split('\n');
-        var current = new System.Text.StringBuilder();
-        var depth = 0;
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small);
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
 
-        foreach (var line in lines)
+        var rows = body.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "ColumnSet")
+            .ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal("Small", rows[1].GetProperty("spacing").GetString());
+
+        var totalPx = 0;
+        foreach (var row in rows)
         {
-            var trimmed = line.Trim();
-
-            if (depth == 0 && trimmed.StartsWith("{", StringComparison.Ordinal))
+            var cells = row.GetProperty("columns").EnumerateArray().ToArray();
+            Assert.Equal(2, cells.Length);
+            foreach (var cell in cells)
             {
-                current.Clear();
+                // Title row plus at least one detail item; no bars.
+                Assert.True(cell.GetProperty("items").GetArrayLength() >= 2);
+                Assert.DoesNotContain("BarFilled", cell.GetRawText());
             }
+            // Both cells in a row are the same height in the normal state.
+            totalPx += titleRowPx + detailPx;
+        }
+        totalPx += rowGapPx;
 
-            if (depth > 0 || trimmed.StartsWith("{", StringComparison.Ordinal))
+        Assert.Equal(78, totalPx);
+        Assert.True(totalPx <= bodyRegionPx,
+            $"Small grid estimates {totalPx}px, over the {bodyRegionPx}px body region; the board clips row 2.");
+    }
+
+    [Fact]
+    public void SmallTemplate_EnableStateFitsHardClip()
+    {
+        // Enable state: the CPU cell's detail row is counted at the
+        // assumed button height (32 px, assumed, not measured), making
+        // the CPU cell 19 + 32 = 51 px and the grid 51 + 8 + 35 = 94 px.
+        // That exceeds the 88 px body region by 6 px but stays inside
+        // the 99 px hard clip (card bottom edge).
+        const int hardClipPx = 99;
+        const int titleRowPx = 19;
+        const int detailPx = 16;
+        const int assumedButtonHeightPx = 32;
+        const int rowGapPx = 8;
+
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Small);
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var rows = body.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "ColumnSet")
+            .ToArray();
+        Assert.Equal(2, rows.Length);
+
+        var totalPx = rowGapPx;
+        foreach (var row in rows)
+        {
+            var rowHeightPx = 0;
+            foreach (var cell in row.GetProperty("columns").EnumerateArray())
             {
-                current.Append(line);
-                current.Append('\n');
-
-                depth += trimmed.Count(c => c == '{') - trimmed.Count(c => c == '}');
-
-                if (depth == 0)
-                {
-                    blocks.Add(current.ToString());
-                }
+                var hasInlineAction = Descendants(cell).Any(e =>
+                    e.ValueKind == JsonValueKind.Object
+                    && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet");
+                var cellDetailPx = hasInlineAction
+                    ? Math.Max(detailPx, assumedButtonHeightPx)
+                    : detailPx;
+                rowHeightPx = Math.Max(rowHeightPx, titleRowPx + cellDetailPx);
             }
+            totalPx += rowHeightPx;
         }
 
-        return blocks;
+        Assert.Equal(94, totalPx);
+        Assert.True(totalPx <= hardClipPx,
+            $"Small grid Enable-state estimates {totalPx}px, over the {hardClipPx}px hard clip.");
     }
+
+    /// <summary>
+    /// Height budget for the refreshed Large card, measured on the live
+    /// board (installed 0.1.16.0, 2026-12-15, via widget-card-measure.ps1):
+    /// the Large card rect is 300×462 px. Medium's first body run starts
+    /// 46 px below the card top; assuming the same header on Large, the
+    /// body region is 462 − 46 = 416 px. Measured line heights on this
+    /// board: Default 19, Medium 19, Small 16; bar 19 (bar + gap = 19px,
+    /// title-top to detail-top pitch 38 minus 19px title; from 0.1.16.0
+    /// measurements, as in the Medium budget test). Each hero block is
+    /// 19 + 19 + 16 = 54 px. Worst case counts the stale line, the
+    /// Enable button (assumed 32 px, not measured; +13 px on the CPU
+    /// block), all three extra-GPU lines, and at least 6 px per stretch
+    /// gap (6 gaps):
+    /// stale 16 + CPU 67 + GPU (54 + 3×16 extras) + Memory 54 +
+    /// Storage 54 + Network 16 + gaps 36 = 281 px, inside 416 px.
+    /// </summary>
+    [Fact]
+    public void LargeTemplate_WorstCaseFitsHeightBudget()
+    {
+        const int budgetPx = 416;
+        const int defaultLinePx = 19;
+        const int smallLinePx = 16;
+        const int barHeightPx = 19;
+        const int assumedButtonHeightPx = 32;
+        const int minGapPx = 6;
+        const int gapCount = 6;
+
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Large);
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        // Five body categories: CPU, GPU, Memory, Storage, Network.
+        var categories = body.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
+                && e.TryGetProperty("items", out var items) && items.GetArrayLength() > 0)
+            .ToArray();
+        Assert.Equal(5, categories.Length);
+
+        // Stale line (ExtraSmall, measured Small-class height 16).
+        var stalePx = smallLinePx;
+
+        // CPU hero: title row (tallest of title/percent/button) + bar +
+        // stats line.
+        var cpuTitleRowPx = Math.Max(defaultLinePx, assumedButtonHeightPx);
+        var cpuHeroPx = cpuTitleRowPx + barHeightPx + smallLinePx;
+
+        // GPU hero: title row + bar + stats line + three extra lines.
+        var gpuHeroPx = defaultLinePx + barHeightPx + smallLinePx + 3 * smallLinePx;
+
+        // Memory and Storage blocks: title row + bar + detail.
+        var memoryPx = defaultLinePx + barHeightPx + smallLinePx;
+        var storagePx = defaultLinePx + barHeightPx + smallLinePx;
+
+        // Network footer: one stats line.
+        var networkPx = smallLinePx;
+
+        var gapsPx = minGapPx * gapCount;
+        var totalPx = stalePx + cpuHeroPx + gpuHeroPx + memoryPx + storagePx + networkPx + gapsPx;
+
+        // The template must actually carry the counted parts.
+        Assert.Contains("${cpuPercentMedium}", template);
+        Assert.Contains("${gpuPercentMedium}", template);
+        Assert.Contains("${ramPercentMedium}", template);
+        Assert.Contains("${diskPercentMedium}", template);
+        Assert.Contains("${ramBarFilledMedium}", template);
+        Assert.Contains("${diskBarFilledMedium}", template);
+        Assert.Contains("${gpuExtra1}", template);
+        Assert.Contains("${gpuExtra2}", template);
+        Assert.Contains("${gpuExtra3}", template);
+        Assert.Contains("${netDown}", template);
+        Assert.Contains("${netUp}", template);
+
+        Assert.True(totalPx <= budgetPx,
+            $"Large worst-case content estimates {totalPx}px, over the {budgetPx}px budget; the board clips the footer.");
+    }
+
+    [Fact]
+    public void LargeTemplate_MemoryAndStorageAreStackedBlocksWithBars()
+    {
+        // Memory and Storage are separate full-width blocks (not a
+        // side-by-side pair): each has a title row with the percent
+        // LAST, a bar, and a detail line. Five body categories total.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Large);
+
+        using var document = System.Text.Json.JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var categories = body.EnumerateArray()
+            .Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
+                && e.TryGetProperty("items", out var items) && items.GetArrayLength() > 0)
+            .ToArray();
+        Assert.Equal(5, categories.Length);
+
+        foreach (var (title, percentBinding, barBinding) in new[]
+        {
+            ("Memory", "${ramPercentMedium}", "${ramBarFilledMedium}"),
+            ("Storage", "${diskPercentMedium}", "${diskBarFilledMedium}"),
+        })
+        {
+            var block = categories.First(c => Descendants(c).Any(d =>
+                    d.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && d.TryGetProperty("text", out var text)
+                    && text.GetString() == title));
+            Assert.Contains(barBinding, block.GetRawText());
+
+            var titleRow = block.GetProperty("items")[0];
+            var columns = titleRow.GetProperty("columns").EnumerateArray().ToArray();
+            var lastColumnText = Descendants(columns[^1])
+                .Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && e.TryGetProperty("text", out var text))
+                .Select(e => e.GetProperty("text").GetString())
+                .FirstOrDefault();
+            Assert.Equal(percentBinding, lastColumnText);
+        }
+
+        // Memory comes before Storage, and both before the Network footer.
+        var memoryAt = template.IndexOf("\"text\": \"Memory\"", StringComparison.Ordinal);
+        var storageAt = template.IndexOf("\"text\": \"Storage\"", StringComparison.Ordinal);
+        var networkAt = template.IndexOf("${netDown}", StringComparison.Ordinal);
+        Assert.True(memoryAt >= 0 && storageAt > memoryAt && networkAt > storageAt,
+            "Expected Memory, then Storage, then Network.");
+    }
+
+    [Theory]
+    [InlineData(WidgetLayoutSize.Small)]
+    [InlineData(WidgetLayoutSize.Medium)]
+    public void NetworkFigures_AreOnlyOnLarge(WidgetLayoutSize size)
+    {
+        // Network is a Large-only footer: Small and Medium must not bind
+        // the network keys.
+        var template = WidgetTemplates.BuildTemplate(size);
+
+        Assert.DoesNotContain("${netDown}", template);
+        Assert.DoesNotContain("${netUp}", template);
+        Assert.DoesNotContain("\"text\": \"Download\"", template);
+        Assert.DoesNotContain("\"text\": \"Upload\"", template);
+    }
+
+    [Fact]
+    public void FormatVramSmall_UsesCompactUnitOnceForm()
+    {
+        // The Small grid VRAM figure writes the unit once when both
+        // values share it: "1.4/8.0 GB", not the Medium "1.4 GB / 8.0 GB".
+        const double GiB = 1024.0 * 1024 * 1024;
+
+        Assert.Equal("4.0/8.0 GB", WidgetPayloadPresenter.FormatVramSmall(4.0 * GiB, 8.0 * GiB));
+        Assert.Equal("0.0/8.0 GB", WidgetPayloadPresenter.FormatVramSmall(0.0, 8.0 * GiB));
+        Assert.Equal("—/—", WidgetPayloadPresenter.FormatVramSmall(null, null));
+        Assert.Equal("—/8.0 GB", WidgetPayloadPresenter.FormatVramSmall(null, 8.0 * GiB));
+        Assert.Equal("4.0 GB/—", WidgetPayloadPresenter.FormatVramSmall(4.0 * GiB, null));
+    }
+
+    [Fact]
+    public void FormatCapacityCompactSmall_MixedUnitsKeepBothUnits()
+    {
+        // When the used figure would round to "0.0" in the total's unit,
+        // both units are written instead of losing the figure.
+        const double MiB = 1024.0 * 1024;
+        const double GiB = 1024.0 * MiB;
+
+        Assert.Equal("5.0 MB / 8.0 GB", WidgetPayloadPresenter.FormatCapacityCompactSmall(5.0 * MiB, 8.0 * GiB));
+
+        // A used figure that survives rounding in the total's unit stays
+        // in the compact single-unit form.
+        Assert.Equal("0.5/8.0 GB", WidgetPayloadPresenter.FormatCapacityCompactSmall(512.0 * MiB, 8.0 * GiB));
+    }
+
+    [Fact]
+    public void SmallDetailStrings_FitTheCellWidth()
+    {
+        // A grid cell is 126 px wide (measured on the Large pair in
+        // 0.1.15.0: left cell x=1288..1414, 16 px gutter). At roughly
+        // 5.2 px per Small-size character (measured: "59°C · 1.4 GB /
+        // 8.0 GB" is 114 px for 22 chars), 126 px holds about 24
+        // characters; bound every worst-case detail string to 20 for
+        // margin. The presenter formats capacities with one decimal,
+        // which bounds every part.
+        const double GiB = 1024.0 * 1024 * 1024;
+        const double TiB = 1024.0 * GiB;
+
+        var cpuDetail = $"{WidgetPayloadPresenter.FormatClockGhz(10500.0)} · {WidgetPayloadPresenter.FormatTemperatureWhole(100.0)}";
+        var gpuDetail = $"{WidgetPayloadPresenter.FormatTemperatureWhole(100.0)} · {WidgetPayloadPresenter.FormatVramSmall(31.9 * GiB, 32.0 * GiB)}";
+        var ramDetail = WidgetPayloadPresenter.FormatCapacityCompactSmall(1023.9 * GiB, 1023.9 * GiB);
+        var diskDetail = WidgetPayloadPresenter.FormatCapacityCompactSmall(1023.9 * TiB, 1023.9 * TiB);
+
+        Assert.Equal("100°C · 31.9/32.0 GB", gpuDetail);
+        Assert.True(cpuDetail.Length <= 20, $"'{cpuDetail}' is {cpuDetail.Length} characters.");
+        Assert.True(gpuDetail.Length <= 20, $"'{gpuDetail}' is {gpuDetail.Length} characters.");
+        Assert.True(ramDetail.Length <= 20, $"'{ramDetail}' is {ramDetail.Length} characters.");
+        Assert.True(diskDetail.Length <= 20, $"'{diskDetail}' is {diskDetail.Length} characters.");
+
+        // Enable-state CPU detail row: the clock text (worst realistic
+        // "10.5 GHz", about 45 px at Small size) beside the Enable
+        // button (width assumed 66 px, not measured; the button text
+        // measured 42 px wide in 0.1.16.0) must fit the 126 px cell.
+        const int cellWidthPx = 126;
+        const int worstClockPx = 45;
+        const int assumedButtonWidthPx = 66;
+        Assert.True(worstClockPx + assumedButtonWidthPx <= cellWidthPx,
+            $"Enable-state CPU row estimates {worstClockPx + assumedButtonWidthPx}px, over the {cellWidthPx}px cell.");
+    }
+
 }

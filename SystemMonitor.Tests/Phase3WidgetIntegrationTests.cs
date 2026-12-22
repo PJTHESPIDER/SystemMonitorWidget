@@ -550,20 +550,14 @@ namespace SystemMonitor.Tests
         [Fact]
         public void NormalTemplates_ContainCpuTempShowBinding()
         {
-            // The normal templates should preserve the conditional CPU temperature column.
-            // The refreshed Medium layout always shows the CPU row and puts
-            // the temperature in its detail line, so it no longer binds the
-            // show flag; Small and Large keep the conditional column.
-            var templates = new[]
-            {
-                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Small),
-                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Large),
-            };
+            // The refreshed Medium, Small and Large layouts always show
+            // the CPU row (missing temperature shows "—"), so the show
+            // flag gates only the Enable action on every size.
+            var small = WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Small);
+            Assert.Contains("${cpuTempShow && cpuTempAvailable == false}", small);
 
-            foreach (var template in templates)
-            {
-                Assert.Contains("${cpuTempShow}", template);
-            }
+            var large = WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Large);
+            Assert.Contains("${cpuTempShow && cpuTempAvailable == false}", large);
         }
 
         [Fact]
@@ -798,19 +792,16 @@ namespace SystemMonitor.Tests
         [Fact]
         public void NormalTemplates_PreserveCpuTempShowConditional()
         {
-            // The refreshed Medium layout always shows the CPU row, so the
-            // conditional temperature column is preserved on Small and Large.
-            var templates = new[]
-            {
-                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Small),
-                WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Large),
-            };
+            // The refreshed Medium, Small and Large layouts always show
+            // the CPU row (missing temperature shows "—"), so the show
+            // flag gates only the Enable action on every size.
+            var small = WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Small);
+            Assert.Contains("${cpuTempShow && cpuTempAvailable == false}", small);
+            Assert.Contains("\"action\": \"enableCpuTemperature\"", small);
 
-            foreach (var template in templates)
-            {
-                // Normal templates should preserve the conditional CPU temperature column
-                Assert.Contains("${cpuTempShow}", template);
-            }
+            var large = WidgetTemplates.GetTemplateForSize(WidgetLayoutSize.Large);
+            Assert.Contains("${cpuTempShow && cpuTempAvailable == false}", large);
+            Assert.Contains("\"action\": \"enableCpuTemperature\"", large);
         }
 
         #endregion
