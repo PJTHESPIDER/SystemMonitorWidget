@@ -745,6 +745,10 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
+              "style": "Emphasis",
+              "roundedCorners": true,
+              "minHeight": "66px",
+              "verticalContentAlignment": "Center",
               "spacing": "None",
               "items": [
                 {
@@ -753,100 +757,126 @@ namespace System_Monitor.Services
                   "columns": [
                     {
                       "type": "Column",
-                      "width": "stretch",
+                      "width": 4,
                       "items": [
-                        { "type": "TextBlock", "text": "CPU — ${cpuNameCompact}", "weight": "Bolder", "size": "Default", "spacing": "None", "wrap": true }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "auto",
-                      "spacing": "Medium",
+                      "width": 92,
                       "items": [
                         {
-                          "type": "ActionSet",
+                          "type": "ColumnSet",
                           "spacing": "None",
-                          "$when": "${cpuTempShow && cpuTempAvailable == false}",
-                          "actions": [{ "type": "Action.Submit", "title": "Enable", "data": { "action": "enableCpuTemperature" } }]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "Column",
-                      "width": "auto",
-                      "items": [
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium == false && cpuPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentWarningMedium && cpuPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium}" }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "ColumnSet",
-                  "spacing": "None",
-                  "columns": [
-                    {
-                      "type": "Column",
-                      "width": "${cpuBarFilledMedium}",
-                      "items": [
-                        {
-                          "type": "Container",
-                          "style": "Accent",
-                          "items": [
-                            { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                { "type": "TextBlock", "text": "CPU — ${cpuNameCompact}", "weight": "Bolder", "size": "Default", "spacing": "None", "wrap": true }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "auto",
+                              "spacing": "Medium",
+                              "items": [
+                                {
+                                  "type": "ActionSet",
+                                  "spacing": "None",
+                                  "$when": "${cpuTempShow && cpuTempAvailable == false}",
+                                  "actions": [{ "type": "Action.Submit", "title": "Enable", "data": { "action": "enableCpuTemperature" } }]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "auto",
+                              "items": [
+                                { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium == false && cpuPercentWarningMedium == false}" },
+                                { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentWarningMedium && cpuPercentAttentionMedium == false}" },
+                                { "type": "TextBlock", "text": "${cpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${cpuPercentAttentionMedium}" }
+                              ]
+                            }
                           ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "Column",
-                      "width": "${cpuBarEmptyMedium}",
-                      "items": [
+                        },
                         {
-                          "type": "Container",
-                          "style": "Emphasis",
-                          "items": [
-                            { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "ColumnSet",
-                  "spacing": "None",
-                  "columns": [
-                    {
-                      "type": "Column",
-                      "width": "stretch",
-                      "items": [
-                        {
-                          "type": "RichTextBlock",
+                          "type": "ColumnSet",
                           "spacing": "None",
-                          "inlines": [
-                            { "type": "TextRun", "text": "Clock ", "size": "Small", "isSubtle": true },
-                            { "type": "TextRun", "text": "${cpuClockMedium}", "size": "Small", "isSubtle": true }
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "${cpuBarFilledMedium}",
+                              "items": [
+                                {
+                                  "type": "Container",
+                                  "style": "Accent",
+                                  "items": [
+                                    { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "${cpuBarEmptyMedium}",
+                              "items": [
+                                {
+                                  "type": "Container",
+                                  "style": "Emphasis",
+                                  "items": [
+                                    { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ColumnSet",
+                          "spacing": "None",
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                {
+                                  "type": "RichTextBlock",
+                                  "spacing": "None",
+                                  "inlines": [
+                                    { "type": "TextRun", "text": "Clock ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${cpuClockMedium}", "size": "Small", "isSubtle": true }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "auto",
+                              "spacing": "Medium",
+                              "items": [
+                                {
+                                  "type": "RichTextBlock",
+                                  "spacing": "None",
+                                  "inlines": [
+                                    { "type": "TextRun", "text": "Temp ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${cpuTempAttentionMedium == false && cpuTempWarningMedium == false}" },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${cpuTempWarningMedium && cpuTempAttentionMedium == false}" },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${cpuTempAttentionMedium}" }
+                                  ]
+                                }
+                              ]
+                            }
                           ]
                         }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "auto",
-                      "spacing": "Medium",
+                      "width": 4,
                       "items": [
-                        {
-                          "type": "RichTextBlock",
-                          "spacing": "None",
-                          "inlines": [
-                            { "type": "TextRun", "text": "Temp ", "size": "Small", "isSubtle": true },
-                            { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${cpuTempAttentionMedium == false && cpuTempWarningMedium == false}" },
-                            { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${cpuTempWarningMedium && cpuTempAttentionMedium == false}" },
-                            { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${cpuTempAttentionMedium}" }
-                          ]
-                        }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     }
                   ]
@@ -863,7 +893,10 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
-              "separator": true,
+              "style": "Emphasis",
+              "roundedCorners": true,
+              "minHeight": "66px",
+              "verticalContentAlignment": "Center",
               "spacing": "None",
               "$when": "${gpuSectionPresent}",
               "items": [
@@ -873,128 +906,154 @@ namespace System_Monitor.Services
                   "columns": [
                     {
                       "type": "Column",
-                      "width": "stretch",
+                      "width": 4,
                       "items": [
-                        { "type": "TextBlock", "text": "GPU — ${gpuNameCompact}", "weight": "Bolder", "size": "Default", "spacing": "None", "wrap": true, "$when": "${gpuDevicePresent}" }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "auto",
-                      "items": [
-                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentAttentionMedium == false && gpuPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentWarningMedium && gpuPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentAttentionMedium}" }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "TextBlock",
-                  "text": "${gpuSelectionNotice}",
-                  "size": "Small",
-                  "isSubtle": true,
-                  "spacing": "None",
-                  "wrap": true,
-                  "$when": "${gpuSelectionMissing}"
-                },
-                {
-                  "type": "ColumnSet",
-                  "spacing": "None",
-                  "$when": "${gpuDevicePresent}",
-                  "columns": [
-                    {
-                      "type": "Column",
-                      "width": "${gpuBarFilledMedium}",
+                      "width": 92,
                       "items": [
                         {
-                          "type": "Container",
-                          "style": "Accent",
-                          "items": [
-                            { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "Column",
-                      "width": "${gpuBarEmptyMedium}",
-                      "items": [
-                        {
-                          "type": "Container",
-                          "style": "Emphasis",
-                          "items": [
-                            { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "ColumnSet",
-                  "spacing": "None",
-                  "$when": "${gpuDevicePresent}",
-                  "columns": [
-                    {
-                      "type": "Column",
-                      "width": "stretch",
-                      "items": [
-                        {
-                          "type": "RichTextBlock",
+                          "type": "ColumnSet",
                           "spacing": "None",
-                          "inlines": [
-                            { "type": "TextRun", "text": "Temp ", "size": "Small", "isSubtle": true },
-                            { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${gpuTempAttentionMedium == false && gpuTempWarningMedium == false}" },
-                            { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${gpuTempWarningMedium && gpuTempAttentionMedium == false}" },
-                            { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${gpuTempAttentionMedium}" }
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                { "type": "TextBlock", "text": "GPU — ${gpuNameCompact}", "weight": "Bolder", "size": "Default", "spacing": "None", "wrap": true, "$when": "${gpuDevicePresent}" }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "auto",
+                              "items": [
+                                { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentAttentionMedium == false && gpuPercentWarningMedium == false}" },
+                                { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentWarningMedium && gpuPercentAttentionMedium == false}" },
+                                { "type": "TextBlock", "text": "${gpuPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${gpuPercentAttentionMedium}" }
+                              ]
+                            }
                           ]
+                        },
+                        {
+                          "type": "TextBlock",
+                          "text": "${gpuSelectionNotice}",
+                          "size": "Small",
+                          "isSubtle": true,
+                          "spacing": "None",
+                          "wrap": true,
+                          "$when": "${gpuSelectionMissing}"
+                        },
+                        {
+                          "type": "ColumnSet",
+                          "spacing": "None",
+                          "$when": "${gpuDevicePresent}",
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "${gpuBarFilledMedium}",
+                              "items": [
+                                {
+                                  "type": "Container",
+                                  "style": "Accent",
+                                  "items": [
+                                    { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "${gpuBarEmptyMedium}",
+                              "items": [
+                                {
+                                  "type": "Container",
+                                  "style": "Emphasis",
+                                  "items": [
+                                    { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ColumnSet",
+                          "spacing": "None",
+                          "$when": "${gpuDevicePresent}",
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                {
+                                  "type": "RichTextBlock",
+                                  "spacing": "None",
+                                  "inlines": [
+                                    { "type": "TextRun", "text": "Temp ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${gpuTempAttentionMedium == false && gpuTempWarningMedium == false}" },
+                                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${gpuTempWarningMedium && gpuTempAttentionMedium == false}" },
+                                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${gpuTempAttentionMedium}" }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "auto",
+                              "spacing": "Medium",
+                              "items": [
+                                {
+                                  "type": "RichTextBlock",
+                                  "spacing": "None",
+                                  "inlines": [
+                                    { "type": "TextRun", "text": "${gpuVramLabel} ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${gpuVramMedium}", "size": "Small", "isSubtle": true }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "TextBlock",
+                          "text": "Other GPU — ${gpuExtra1}",
+                          "size": "Small",
+                          "isSubtle": true,
+                          "spacing": "None",
+                          "wrap": true,
+                          "$when": "${gpuExtra1Available}"
+                        },
+                        {
+                          "type": "TextBlock",
+                          "text": "Other GPU — ${gpuExtra2}",
+                          "size": "Small",
+                          "isSubtle": true,
+                          "spacing": "None",
+                          "wrap": true,
+                          "$when": "${gpuExtra2Available}"
+                        },
+                        {
+                          "type": "TextBlock",
+                          "text": "Other GPU — ${gpuExtra3}",
+                          "size": "Small",
+                          "isSubtle": true,
+                          "spacing": "None",
+                          "wrap": true,
+                          "$when": "${gpuExtra3Available}"
                         }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "auto",
-                      "spacing": "Medium",
+                      "width": 4,
                       "items": [
-                        {
-                          "type": "RichTextBlock",
-                          "spacing": "None",
-                          "inlines": [
-                            { "type": "TextRun", "text": "${gpuVramLabel} ", "size": "Small", "isSubtle": true },
-                            { "type": "TextRun", "text": "${gpuVramMedium}", "size": "Small", "isSubtle": true }
-                          ]
-                        }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     }
                   ]
-                },
-                {
-                  "type": "TextBlock",
-                  "text": "Other GPU — ${gpuExtra1}",
-                  "size": "Small",
-                  "isSubtle": true,
-                  "spacing": "None",
-                  "wrap": true,
-                  "$when": "${gpuExtra1Available}"
-                },
-                {
-                  "type": "TextBlock",
-                  "text": "Other GPU — ${gpuExtra2}",
-                  "size": "Small",
-                  "isSubtle": true,
-                  "spacing": "None",
-                  "wrap": true,
-                  "$when": "${gpuExtra2Available}"
-                },
-                {
-                  "type": "TextBlock",
-                  "text": "Other GPU — ${gpuExtra3}",
-                  "size": "Small",
-                  "isSubtle": true,
-                  "spacing": "None",
-                  "wrap": true,
-                  "$when": "${gpuExtra3Available}"
                 }
               ]
             },
@@ -1007,7 +1066,10 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
-              "separator": true,
+              "style": "Emphasis",
+              "roundedCorners": true,
+              "minHeight": "66px",
+              "verticalContentAlignment": "Center",
               "spacing": "None",
               "items": [
                 {
@@ -1016,55 +1078,81 @@ namespace System_Monitor.Services
                   "columns": [
                     {
                       "type": "Column",
-                      "width": "stretch",
+                      "width": 4,
                       "items": [
-                        { "type": "TextBlock", "text": "Memory", "weight": "Bolder", "size": "Default", "spacing": "None" }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "auto",
-                      "items": [
-                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentAttentionMedium == false && ramPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentWarningMedium && ramPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentAttentionMedium}" }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "ColumnSet",
-                  "spacing": "None",
-                  "columns": [
-                    {
-                      "type": "Column",
-                      "width": "${ramBarFilledMedium}",
+                      "width": 92,
                       "items": [
                         {
-                          "type": "Container",
-                          "style": "Accent",
-                          "items": [
-                            { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                          "type": "ColumnSet",
+                          "spacing": "None",
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                { "type": "TextBlock", "text": "Memory", "weight": "Bolder", "size": "Default", "spacing": "None" }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "auto",
+                              "items": [
+                                { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentAttentionMedium == false && ramPercentWarningMedium == false}" },
+                                { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentWarningMedium && ramPercentAttentionMedium == false}" },
+                                { "type": "TextBlock", "text": "${ramPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${ramPercentAttentionMedium}" }
+                              ]
+                            }
                           ]
-                        }
+                        },
+                        {
+                          "type": "ColumnSet",
+                          "spacing": "None",
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "${ramBarFilledMedium}",
+                              "items": [
+                                {
+                                  "type": "Container",
+                                  "style": "Accent",
+                                  "items": [
+                                    { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "${ramBarEmptyMedium}",
+                              "items": [
+                                {
+                                  "type": "Container",
+                                  "style": "Emphasis",
+                                  "items": [
+                                    { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        { "type": "TextBlock", "text": "${ramDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "None", "wrap": true }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "${ramBarEmptyMedium}",
+                      "width": 4,
                       "items": [
-                        {
-                          "type": "Container",
-                          "style": "Emphasis",
-                          "items": [
-                            { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
-                          ]
-                        }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     }
                   ]
-                },
-                { "type": "TextBlock", "text": "${ramDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "None", "wrap": true }
+                }
               ]
             },
             {
@@ -1076,7 +1164,10 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
-              "separator": true,
+              "style": "Emphasis",
+              "roundedCorners": true,
+              "minHeight": "66px",
+              "verticalContentAlignment": "Center",
               "spacing": "None",
               "items": [
                 {
@@ -1085,55 +1176,81 @@ namespace System_Monitor.Services
                   "columns": [
                     {
                       "type": "Column",
-                      "width": "stretch",
+                      "width": 4,
                       "items": [
-                        { "type": "TextBlock", "text": "Storage", "weight": "Bolder", "size": "Default", "spacing": "None" }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "auto",
-                      "items": [
-                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentAttentionMedium == false && diskPercentWarningMedium == false}" },
-                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentWarningMedium && diskPercentAttentionMedium == false}" },
-                        { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentAttentionMedium}" }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "ColumnSet",
-                  "spacing": "None",
-                  "columns": [
-                    {
-                      "type": "Column",
-                      "width": "${diskBarFilledMedium}",
+                      "width": 92,
                       "items": [
                         {
-                          "type": "Container",
-                          "style": "Accent",
-                          "items": [
-                            { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                          "type": "ColumnSet",
+                          "spacing": "None",
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                { "type": "TextBlock", "text": "Storage", "weight": "Bolder", "size": "Default", "spacing": "None" }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "auto",
+                              "items": [
+                                { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentAttentionMedium == false && diskPercentWarningMedium == false}" },
+                                { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Warning", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentWarningMedium && diskPercentAttentionMedium == false}" },
+                                { "type": "TextBlock", "text": "${diskPercentMedium}", "size": "Medium", "weight": "Bolder", "color": "Attention", "horizontalAlignment": "Right", "spacing": "None", "$when": "${diskPercentAttentionMedium}" }
+                              ]
+                            }
                           ]
-                        }
+                        },
+                        {
+                          "type": "ColumnSet",
+                          "spacing": "None",
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "${diskBarFilledMedium}",
+                              "items": [
+                                {
+                                  "type": "Container",
+                                  "style": "Accent",
+                                  "items": [
+                                    { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "${diskBarEmptyMedium}",
+                              "items": [
+                                {
+                                  "type": "Container",
+                                  "style": "Emphasis",
+                                  "items": [
+                                    { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        { "type": "TextBlock", "text": "${diskDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "None", "wrap": true }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "${diskBarEmptyMedium}",
+                      "width": 4,
                       "items": [
-                        {
-                          "type": "Container",
-                          "style": "Emphasis",
-                          "items": [
-                            { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
-                          ]
-                        }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     }
                   ]
-                },
-                { "type": "TextBlock", "text": "${diskDetailMedium}", "size": "Small", "isSubtle": true, "spacing": "None", "wrap": true }
+                }
               ]
             },
             {
@@ -1145,28 +1262,57 @@ namespace System_Monitor.Services
             },
             {
               "type": "Container",
-              "separator": true,
+              "style": "Emphasis",
+              "roundedCorners": true,
+              "minHeight": "66px",
+              "verticalContentAlignment": "Center",
               "spacing": "None",
               "items": [
-                { "type": "TextBlock", "text": "Network", "weight": "Bolder", "size": "Default", "spacing": "None" },
                 {
                   "type": "ColumnSet",
                   "spacing": "None",
                   "columns": [
                     {
                       "type": "Column",
-                      "width": "stretch",
+                      "width": 4,
                       "items": [
-                        { "type": "TextBlock", "text": "Download", "size": "Small", "isSubtle": true, "spacing": "None" },
-                        { "type": "TextBlock", "text": "${netDown}", "weight": "Bolder", "size": "Default", "spacing": "None" }
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     },
                     {
                       "type": "Column",
-                      "width": "stretch",
+                      "width": 92,
                       "items": [
-                        { "type": "TextBlock", "text": "Upload", "size": "Small", "isSubtle": true, "spacing": "None" },
-                        { "type": "TextBlock", "text": "${netUp}", "weight": "Bolder", "size": "Default", "spacing": "None" }
+                        { "type": "TextBlock", "text": "Network", "weight": "Bolder", "size": "Default", "spacing": "None" },
+                        {
+                          "type": "ColumnSet",
+                          "spacing": "None",
+                          "columns": [
+                            {
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                { "type": "TextBlock", "text": "Download", "size": "Small", "isSubtle": true, "spacing": "None" },
+                                { "type": "TextBlock", "text": "${netDown}", "weight": "Bolder", "size": "Default", "spacing": "None" }
+                              ]
+                            },
+                            {
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                { "type": "TextBlock", "text": "Upload", "size": "Small", "isSubtle": true, "spacing": "None" },
+                                { "type": "TextBlock", "text": "${netUp}", "weight": "Bolder", "size": "Default", "spacing": "None" }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "Column",
+                      "width": 4,
+                      "items": [
+                        { "type": "TextBlock", "text": " ", "size": "ExtraSmall", "spacing": "None" }
                       ]
                     }
                   ]
