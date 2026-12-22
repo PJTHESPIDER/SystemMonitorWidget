@@ -4,6 +4,9 @@ param(
     [string]$UnsignedPublishExe,
 
     [Parameter(Mandatory=$true)]
+    [string]$SignedInstaller,
+
+    [Parameter(Mandatory=$true)]
     [string]$OutputDir,
 
     [string]$SourceCommit,
@@ -16,9 +19,6 @@ $ErrorActionPreference = 'Stop'
 function Fail([string]$msg) { Write-Error $msg; exit 1 }
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$buildDir = Split-Path -Parent $scriptDir
-$repoRoot = Split-Path -Parent $buildDir
-$pawnioInstaller = Join-Path $buildDir 'pawnio_install\PawnIO_setup.exe'
 $trackedFixtureDir = Join-Path $scriptDir 'verify-fixtures'
 
 # --- Validate and resolve UnsignedPublishExe ---
@@ -75,13 +75,13 @@ if ($sig.Status -ne 'NotSigned' -or $sig.SignatureType -ne 'None') {
 }
 Write-Output "Signature status: NotSigned (validated)"
 
-# --- Validate PawnIO Installer Source ---
-if (-not (Test-Path -LiteralPath $pawnioInstaller -PathType Leaf)) {
-    Fail "PawnIO installer not found at tracked location: $pawnioInstaller"
+# --- Validate Signed Installer Source ---
+if (-not (Test-Path -LiteralPath $SignedInstaller -PathType Leaf)) {
+    Fail "SignedInstaller not found or not a file: $SignedInstaller"
 }
-$pawnioSig = Get-AuthenticodeSignature -LiteralPath $pawnioInstaller
+$pawnioSig = Get-AuthenticodeSignature -LiteralPath $SignedInstaller
 if ($pawnioSig.Status -ne 'Valid' -or $pawnioSig.SignatureType -ne 'Authenticode') {
-    Fail "PawnIO installer signature invalid. Status=$($pawnioSig.Status), Type=$($pawnioSig.SignatureType)"
+    Fail "SignedInstaller signature invalid. Status=$($pawnioSig.Status), Type=$($pawnioSig.SignatureType)"
 }
 Write-Output "PawnIO installer: Valid Authenticode signature confirmed"
 
@@ -106,7 +106,7 @@ Write-Output "BuildProvenance: observed from provided executable only"
 
 # --- Create Tampered Fixture ---
 Write-Output "Creating tampered signed fixture..."
-Copy-Item -LiteralPath $pawnioInstaller -Destination $tamperedOut -Force
+Copy-Item -LiteralPath $SignedInstaller -Destination $tamperedOut -Force
 
 # Append one byte (current method)
 $fs = [System.IO.FileStream]::new($tamperedOut, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::None)
