@@ -2,6 +2,8 @@
 
 SystemMonitor is a Windows 11 widget that displays live system metrics on the Widgets board. It is an active-development prototype, not an official release; its package identity and signing setup are for development use. The checked-in manifest holds a placeholder version; `Create-TestMsix.ps1 -PackageVersion` stamps the real version into the packaged manifest.
 
+<!-- TODO: Add screenshots of the widgets (Small, Medium, Large) here -->
+
 ## Features
 
 - **CPU:** utilization and clock speed; temperature when a supported sensor is available.
@@ -11,21 +13,24 @@ SystemMonitor is a Windows 11 widget that displays live system metrics on the Wi
 - **Network:** upload and download throughput.
 - **Sensor availability:** unsupported or unavailable temperature readings are shown as N/A rather than fabricated values.
 
-## Build and install
+## Requirements
 
-SystemMonitor targets Windows 11 (build 22000 or later) and .NET 11 (`net11.0-windows10.0.26100.0`, minimum Windows version 10.0.22000.0). The SDK is pinned by [global.json](global.json) to 11.0.100 with `latestPatch` roll-forward. Key packages: Windows App SDK 2.7.2, LibreHardwareMonitorLib 0.9.6, and System.Management / System.Diagnostics.PerformanceCounter / System.Security.Permissions 11.0.1 (see [SystemMonitor.csproj](SystemMonitor/SystemMonitor.csproj)).
+- **Windows:** the app project targets `net11.0-windows10.0.26100.0` with a minimum Windows version of 10.0.22000.0 (build 22000 or later).
+- **.NET:** .NET 11. The SDK is pinned by [global.json](global.json) to 11.0.100 with `latestPatch` roll-forward.
+- **Admin rights / UAC:** needed for some sensor access — the ACPI thermal zone collector fails with Access denied when the app is not elevated, and the CPU-temperature helper and the PawnIO installer are launched elevated (UAC).
 
-Build for a specific architecture (the self-contained Windows App SDK requires one):
+## Build and test
 
-```powershell
-dotnet build SystemMonitor/SystemMonitor.csproj -c Release -p:Platform=x64
-```
-
-Run the tests:
+Run these commands from the repo root.
 
 ```powershell
-dotnet test SystemMonitor.Tests/SystemMonitor.Tests.csproj
+dotnet build -c Release -p:Platform=x64
+dotnet test -c Release
 ```
+
+A plain `dotnet build` fails, because the self-contained WindowsAppSDK project requires a platform (`-p:Platform=x64`).
+
+Key packages: Windows App SDK 2.7.2, LibreHardwareMonitorLib 0.9.6, and System.Management / System.Diagnostics.PerformanceCounter 11.0.1 (see [SystemMonitor.csproj](SystemMonitor/SystemMonitor.csproj)).
 
 Package a test MSIX. The signing password comes from the `SYSTEMMONITOR_CERT_PASSWORD` environment variable, the `-CertPassword` parameter, or an interactive prompt; it is never stored in the repository:
 
@@ -49,6 +54,20 @@ The interactive password prompt needs an interactive console; in a non-interacti
 ```
 
 To upgrade an installed package, close the running app first, then install with `Add-AppxPackage -Path <msix>`; running it while the app is open fails with `0x80073D02`. `install-msix.ps1` instead removes the existing `com.test.systemmonitor` package first, so it is a clean reinstall. Full details are in the [build and package guide](docs/build-and-package.md).
+
+## PawnIO
+
+CPU temperature and clock readings use MSR access, which needs either elevation or the PawnIO driver. Without either, those sensors report N/A.
+
+The app downloads the official installer from the PawnIO.Setup 2.2.0 release:
+
+`https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe`
+
+It verifies the pinned SHA-256 (`1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032`) and the Authenticode signer (`E=admin@namazso.eu, CN=namazso.eu, O=namazso, L=Debrecen, C=HU`), then launches the installer elevated (UAC).
+
+Licensing: PawnIO is GPL-2.0-or-later with the linking exception. It is installed as a separate driver and is not linked into this app.
+
+Upstream: [github.com/namazso/PawnIO](https://github.com/namazso/PawnIO) and [github.com/namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup).
 
 ## Project layout
 
@@ -80,6 +99,20 @@ dotnet publish SystemMonitor.CpuTempHelper/SystemMonitor.CpuTempHelper.csproj -c
 ```
 
 See [CpuTemperatureHelperPathPolicy.cs](Services/CpuTemperatureHelperPathPolicy.cs) and the [build and package guide](docs/build-and-package.md).
+
+## Testing
+
+Tests in the `OnlineRevocation` category need network access. The three PawnIO integration tests skip when the installer exe is absent.
+
+## Contributing
+
+- Branch from `main`.
+- Run the tests before opening a PR.
+- Use conventional-commit messages.
+
+## License
+
+See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Hardware validation
 

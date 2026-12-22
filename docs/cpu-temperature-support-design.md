@@ -102,8 +102,8 @@ public sealed record PawnIoCompatibilityResult
 | **Version** | 2.2.0 (matches LibreHardwareMonitorLib 0.9.6 compatibility via [PR #2174](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2174) and [PR #2222](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2222)) |
 | **Signer** | `namazso.eu` (Authenticode, valid, timestamped by Microsoft) |
 | **SHA-256** | `1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032` |
-| **License** | PawnIO is MIT-licensed; LibreHardwareMonitorLib is MPL-2.0. Both allow redistribution of unmodified binaries. |
-| **Redistribution** | Downloading from official GitHub releases at user request is permitted. Bundling requires verifying MIT "include license" clause — download is simpler and always fetches the latest patch. |
+| **License** | PawnIO is GPL-2.0-or-later (with the upstream linking exception); LibreHardwareMonitorLib is MPL-2.0. |
+| **Redistribution** | Downloading from official GitHub releases at user request is permitted. Bundling would require the PawnIO GPL-2.0-or-later license text and source offer — download is simpler and always fetches the latest patch. |
 | **Installer Switches** | **No documented silent switches**. The installer is a GUI wizard requiring "Official edition" selection. No `/S`, `/quiet`, or `/norestart` documented. |
 
 ### Option B: Bundle in MSIX Bootstrapper
@@ -111,7 +111,7 @@ public sealed record PawnIoCompatibilityResult
 | Aspect | Finding |
 |--------|---------|
 | **Complexity** | Requires MSIX bundle with nested installer, or custom bootstrapper EXE |
-| **Redistribution** | Must include PawnIO MIT license text in package; verify no GPL contamination (PawnIO is MIT, LHM is MPL-2.0 — compatible) |
+| **Redistribution** | Must include the PawnIO GPL-2.0-or-later license text and source offer; verify no other contamination (PawnIO is GPL-2.0-or-later, LHM is MPL-2.0) |
 | **Updates** | Bundled version becomes stale; user would need widget update for driver update |
 | **Size** | +3.3 MB to MSIX |
 
@@ -119,7 +119,7 @@ public sealed record PawnIoCompatibilityResult
 
 **Rationale**:
 1. Always gets the latest compatible patch (2.2.x)
-2. No redistribution legal review needed beyond confirming MIT/MPL compatibility
+2. No redistribution legal review needed beyond confirming GPL/MPL compatibility
 3. Smaller MSIX; no bootstrapper complexity
 4. User explicitly approves download + install (transparent)
 5. Matches "install during approved setup" requirement
@@ -415,7 +415,7 @@ public async Task<ReinitializeResult> ReinitializeAsync(CancellationToken ct = d
 | Item | Status |
 |------|--------|
 | **LibreHardwareMonitorLib 0.9.6** | MPL-2.0, NuGet reference — already in project |
-| **PawnIO 2.2.0** | MIT license — download from GitHub releases at user request is permitted |
+| **PawnIO 2.2.0** | GPL-2.0-or-later (with the upstream linking exception) — download from GitHub releases at user request is permitted |
 | **MSIX Impact** | No change to package size; download happens at runtime |
 | **Windows App SDK** | No additional capabilities needed (download + launch elevated process are standard) |
 | **Code Signing** | Widget MSIX already signed; PawnIO installer is signed by namazso.eu |

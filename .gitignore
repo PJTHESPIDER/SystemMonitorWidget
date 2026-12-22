@@ -395,6 +395,11 @@ build/package-root/
 build/publish-temp/
 build/msix-output/
 
+# Local PawnIO setup installers. The tracked copy was removed; the app
+# downloads the official installer at runtime, and the fixture smoke
+# scripts take the signed installer via parameters.
+build/pawnio_install/
+
 # Packaged output. A .msix is a build artifact, not source.
 *.msix
 *.appx

@@ -104,8 +104,7 @@ public sealed class PawnIoWinTrustLayoutTests
 /// <summary>
 /// A <see cref="FactAttribute"/> that skips with a reason when not running
 /// on Windows, or when the real PawnIO installer cannot be located
-/// (neither <c>SYSTEMMONITOR_PAWNIO_SETUP</c> nor
-/// <c>build/pawnio_install/PawnIO_setup.exe</c> under the repo root).
+/// (set <c>SYSTEMMONITOR_PAWNIO_SETUP</c> to its path).
 /// </summary>
 public sealed class PawnIoSetupFactAttribute : FactAttribute
 {
@@ -117,7 +116,7 @@ public sealed class PawnIoSetupFactAttribute : FactAttribute
         }
         else if (PawnIoWinTrustIntegrationTests.ResolveSetupPath() is null)
         {
-            Skip = "PawnIO_setup.exe not found (set SYSTEMMONITOR_PAWNIO_SETUP or place it at build/pawnio_install/PawnIO_setup.exe).";
+            Skip = "PawnIO_setup.exe not found (set SYSTEMMONITOR_PAWNIO_SETUP).";
         }
     }
 }
@@ -135,17 +134,6 @@ public sealed class PawnIoWinTrustIntegrationTests
         var env = Environment.GetEnvironmentVariable("SYSTEMMONITOR_PAWNIO_SETUP");
         if (!string.IsNullOrWhiteSpace(env) && File.Exists(env))
             return env;
-
-        // Walk up from the test assembly location to find the repo root
-        // (the directory containing build/pawnio_install/PawnIO_setup.exe).
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            var candidate = Path.Combine(dir.FullName, "build", "pawnio_install", "PawnIO_setup.exe");
-            if (File.Exists(candidate))
-                return candidate;
-            dir = dir.Parent;
-        }
 
         return null;
     }

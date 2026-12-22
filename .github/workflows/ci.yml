@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    timeout-minutes: 30
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        # actions/checkout v4 (major-version pin)
+        uses: actions/checkout@v4
+      - name: Set up .NET SDK
+        # actions/setup-dotnet v4 (major-version pin)
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+      # The self-contained WindowsAppSDK project requires an explicit
+      # platform, so every dotnet command below passes -p:Platform=x64.
+      - name: Restore
+        run: dotnet restore -p:Platform=x64
+      - name: Build
+        run: dotnet build -c Release --no-restore -p:Platform=x64
+      - name: Test
+        run: dotnet test -c Release --no-build -p:Platform=x64 --filter "Category!=OnlineRevocation" --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/

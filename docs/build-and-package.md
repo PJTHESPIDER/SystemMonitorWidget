@@ -101,16 +101,11 @@ agent without an attached hardware backend.
 
 ## 3a. Authenticode Verification Fixtures (for smoke tests)
 
-The repository contains a tracked PawnIO installer used as the valid signed
-source for tampered-fixture generation:
-
-```
-build/pawnio_install/PawnIO_setup.exe
-```
-
-This file is tracked as the canonical source for the valid-signed fixture.
-Its presence in the repository does **not** establish trustworthiness; the
-smoke test validates its signature against the Windows trust store at
+The signed PawnIO installer is not part of the repository. Supply it
+explicitly (for example, the official installer downloaded from the
+PawnIO.Setup release, or the path from the `SYSTEMMONITOR_PAWNIO_SETUP`
+environment variable). Its presence does **not** establish trustworthiness;
+the smoke test validates its signature against the Windows trust store at
 runtime.
 
 ### Generating test fixtures
@@ -126,11 +121,13 @@ dotnet publish SystemMonitor/SystemMonitor.csproj -c Release -r win-x64 -o <path
 # 2. Generate fixtures in a NEW isolated temporary directory
 & build/verify-fixtures/create-fixtures.ps1 \
     -UnsignedPublishExe "<path/to/publish-temp>/SystemMonitor.exe" \
+    -SignedInstaller "<path/to/PawnIO_setup.exe>" \
     -OutputDir "<new/isolated/temp/dir>"
 ```
 
 Required parameters:
 - `-UnsignedPublishExe`: Path to the unsigned `SystemMonitor.exe` produced by `dotnet publish`. Must be a PE executable with `NotSigned` / `None` Authenticode status.
+- `-SignedInstaller`: Path to the valid signed PawnIO installer (expected `Valid` / `Authenticode`).
 - `-OutputDir`: A new or empty directory that is **not** `build/verify-fixtures/` and does not already contain `unsigned_fixture.exe` or `modified_signed.exe`.
 
 Optional parameters (recorded as supplied metadata only):
@@ -139,14 +136,14 @@ Optional parameters (recorded as supplied metadata only):
 
 The script writes two fixtures into `OutputDir`:
 - `unsigned_fixture.exe` — copy of the input, validated as unsigned
-- `modified_signed.exe` — copy of `build/pawnio_install/PawnIO_setup.exe` with one byte appended to break the signature
+- `modified_signed.exe` — copy of the supplied signed installer with one byte appended to break the signature
 
 ### Running the smoke test
 
 ```powershell
 & build/verify-fixtures/run-smoke.ps1 \
     -UnsignedFixture "<new/isolated/temp/dir>/unsigned_fixture.exe" \
-    -SignedInstaller "build/pawnio_install/PawnIO_setup.exe" \
+    -SignedInstaller "<path/to/PawnIO_setup.exe>" \
     -ModifiedFixture "<new/isolated/temp/dir>/modified_signed.exe"
 ```
 

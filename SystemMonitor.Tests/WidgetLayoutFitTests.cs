@@ -799,19 +799,28 @@ public class WidgetLayoutFitTests
     // =====================================================================
 
     /// <summary>
+    /// Templates are raw string literals in source, so when a source
+    /// file is checked out with CRLF (core.autocrlf=true on Windows)
+    /// the compiled template contains "\r\n". Normalize to "\n" so
+    /// the pinned hashes do not depend on the checkout's line endings.
+    /// </summary>
+    private static string NormalizeLineEndings(string template) =>
+        template.Replace("\r\n", "\n");
+
+    /// <summary>
     /// SHA-256 of the Medium template after the Watchlist-style panel
     /// restyle (commit "feat(widget): Watchlist-style panels for Medium
     /// rows"). This replaces MediumTemplate_IsUnchangedFrom0_1_14_0 as
     /// the Medium pin.
     /// </summary>
-    private const string MediumTemplatePinnedSha256 = "26b5d696617c8d952c2eb437347a3399c08bc48fa7f02665c27fb512e63ded7d";
+    private const string MediumTemplatePinnedSha256 = "eba416a20baf69764ac5f1d6d2edf900a3ef3e437a643e32539a993aaef49c61";
 
     [Fact]
     public void MediumTemplate_PinnedAtPanelRefresh()
     {
         var hash = Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(WidgetTemplates.MediumTemplate)))
+                System.Text.Encoding.UTF8.GetBytes(NormalizeLineEndings(WidgetTemplates.MediumTemplate))))
             .ToLowerInvariant();
         Assert.Equal(MediumTemplatePinnedSha256, hash);
     }
@@ -821,14 +830,14 @@ public class WidgetLayoutFitTests
     /// ("feat(widget): Watchlist-style panels for Large blocks"). Large
     /// must not change anywhere in this task; this test enforces that.
     /// </summary>
-    private const string LargeTemplateSha256 = "9c70b1a548ffc417215966c627b6778dc6411e71444b8dbe3f816329ab5b166e";
+    private const string LargeTemplateSha256 = "9c703515aa997b2f0b8bf4da38be67a2b4754dbf8bf1c9d4cdd8105970e33be2";
 
     [Fact]
     public void LargeTemplate_PinnedAtPanelRefresh()
     {
         var hash = Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(WidgetTemplates.LargeTemplate)))
+                System.Text.Encoding.UTF8.GetBytes(NormalizeLineEndings(WidgetTemplates.LargeTemplate))))
             .ToLowerInvariant();
         Assert.Equal(LargeTemplateSha256, hash);
     }
