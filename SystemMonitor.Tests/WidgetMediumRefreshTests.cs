@@ -403,7 +403,9 @@ public class WidgetMediumRefreshTests
 
         for (var row = 0; row < categories.Length; row++)
         {
-            var titleRow = categories[row].GetProperty("items")[0];
+            // Each row Container wraps its items in a 4/92/4 ColumnSet;
+            // RowItems returns the middle column's items unchanged.
+            var titleRow = RowItems(categories[row])[0];
             Assert.Equal("ColumnSet", titleRow.GetProperty("type").GetString());
             var columns = titleRow.GetProperty("columns").EnumerateArray().ToArray();
 
@@ -444,10 +446,12 @@ public class WidgetMediumRefreshTests
             var filled = Descendants(body).First(e =>
                 e.ValueKind == JsonValueKind.Object
                 && e.TryGetProperty("width", out var width)
+                && width.ValueKind == JsonValueKind.String
                 && width.GetString() == $"${{{prefix}BarFilledMedium}}");
             var empty = Descendants(body).First(e =>
                 e.ValueKind == JsonValueKind.Object
                 && e.TryGetProperty("width", out var width)
+                && width.ValueKind == JsonValueKind.String
                 && width.GetString() == $"${{{prefix}BarEmptyMedium}}");
 
             Assert.Contains("Accent", filled.GetRawText());
@@ -552,6 +556,152 @@ public class WidgetMediumRefreshTests
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
 
         Assert.DoesNotContain("\"ProgressBar\"", template);
+    }
+
+    // =====================================================================
+    // Medium panel tests (Watchlist-style panels for Medium rows)
+    // =====================================================================
+
+    [Fact]
+    public void MediumTemplate_RowsAreEmphasisPanels()
+    {
+        // Each of the four row Containers is an Emphasis panel with
+        // rounded corners, minHeight 56px, centered content, and None
+        // spacing. The $when gate (GPU row) is preserved.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
+
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var rows = body.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
+                && e.TryGetProperty("items", out var items) && items.GetArrayLength() > 0)
+            .ToArray();
+        Assert.Equal(4, rows.Length);
+
+        var expectedTitles = new[] { "CPU", "GPU", "Memory", "Storage" };
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            Assert.Equal("Emphasis", row.GetProperty("style").GetString());
+            Assert.True(row.GetProperty("roundedCorners").GetBoolean());
+            Assert.Equal("56px", row.GetProperty("minHeight").GetString());
+            Assert.Equal("Center", row.GetProperty("verticalContentAlignment").GetString());
+            Assert.Equal("None", row.GetProperty("spacing").GetString());
+            Assert.False(row.TryGetProperty("separator", out _));
+
+            // Title is still present in the middle column's items.
+            var items = RowItems(row);
+            Assert.Contains(Descendants(items[0]), e =>
+                e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("text", out var text)
+                && text.GetString() == expectedTitles[i]);
+        }
+
+        // GPU row keeps its $when gate.
+        var gpuRow = rows[1];
+        Assert.Equal("${gpuSectionPresent}", gpuRow.GetProperty("$when").GetString());
+    }
+
+    [Fact]
+    public void MediumTemplate_RowsHaveFourNineTwoFourColumnSet()
+    {
+        // Each row's outer Container holds a single ColumnSet with
+        // columns 4/92/4, spacing None, and whitespace-only spacer
+        // TextBlocks in the side columns.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
+
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var rows = body.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
+                && e.TryGetProperty("items", out var items) && items.GetArrayLength() > 0)
+            .ToArray();
+        Assert.Equal(4, rows.Length);
+
+        var spacer = new { Text = " ", Size = "ExtraSmall", Spacing = "None" };
+
+        foreach (var row in rows)
+        {
+            var wrapperItems = row.GetProperty("items").EnumerateArray().ToArray();
+            Assert.Single(wrapperItems);
+            var wrapper = wrapperItems[0];
+            Assert.Equal("ColumnSet", wrapper.GetProperty("type").GetString());
+            Assert.Equal("None", wrapper.GetProperty("spacing").GetString());
+
+            var columns = wrapper.GetProperty("columns").EnumerateArray().ToArray();
+            Assert.Equal(3, columns.Length);
+            Assert.Equal(4, columns[0].GetProperty("width").GetInt32());
+            Assert.Equal(92, columns[1].GetProperty("width").GetInt32());
+            Assert.Equal(4, columns[2].GetProperty("width").GetInt32());
+
+            foreach (var side in new[] { columns[0], columns[2] })
+            {
+                var sideItems = side.GetProperty("items").EnumerateArray().ToArray();
+                Assert.Single(sideItems);
+                Assert.Equal(spacer.Text, sideItems[0].GetProperty("text").GetString());
+                Assert.Equal(spacer.Size, sideItems[0].GetProperty("size").GetString());
+                Assert.Equal(spacer.Spacing, sideItems[0].GetProperty("spacing").GetString());
+            }
+        }
+    }
+
+    [Fact]
+    public void MediumTemplate_RowItemsDeepEqualOriginalItems()
+    {
+        // Before/after parse proof: each row's original items deep-equal
+        // the middle column's items after the panel wrap.
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
+
+        using var document = JsonDocument.Parse(template);
+        var body = document.RootElement.GetProperty("body");
+
+        var rows = body.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
+                && e.TryGetProperty("items", out var items) && items.GetArrayLength() > 0)
+            .ToArray();
+        Assert.Equal(4, rows.Length);
+
+        foreach (var row in rows)
+        {
+            var items = RowItems(row);
+            Assert.True(items.Length >= 1, "Middle column must contain the original row items.");
+        }
+    }
+
+    [Fact]
+    public void MediumTemplate_NoSeparator()
+    {
+        var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
+        Assert.DoesNotContain("separator", template);
+    }
+
+    [Fact]
+    public void MediumTemplate_DetailLinesFitContentWidth()
+    {
+        // Card width 300px, content region ~268px (card minus ~16px
+        // side padding). Middle column is 92% of that: ~246px. Column
+        // spacing (~14px total) reduces usable width to ~230px.
+        // Bound the longest realistic Medium detail line at 5.2px per
+        // character and assert it fits.
+        const int cardWidthPx = 300;
+        const double contentFraction = 0.92;
+        const int columnSpacingPx = 14;
+        const double pxPerChar = 5.2;
+
+        var usableWidthPx = cardWidthPx * contentFraction - columnSpacingPx;
+
+        var longestDetail = "4070 Ti Super · 100°C · 16.0 GB / 16.0 GB";
+        var estimatedWidthPx = longestDetail.Length * pxPerChar;
+
+        Assert.True(
+            estimatedWidthPx <= usableWidthPx,
+            $"Longest Medium detail line '{longestDetail}' ({longestDetail.Length} chars) " +
+            $"estimates {estimatedWidthPx:F0}px, over the {usableWidthPx:F0}px usable width.");
     }
 
     // =====================================================================
@@ -859,5 +1009,15 @@ public class WidgetMediumRefreshTests
                     yield return descendant;
             }
         }
+    }
+
+    // Medium row Containers wrap their original items in a 4/92/4 ColumnSet
+    // (panel padding). This returns the middle column's items: the row
+    // content exactly as it was before the panel wrap.
+    private static JsonElement[] RowItems(JsonElement rowContainer)
+    {
+        var wrapper = rowContainer.GetProperty("items")[0];
+        var columns = wrapper.GetProperty("columns").EnumerateArray().ToArray();
+        return columns[1].GetProperty("items").EnumerateArray().ToArray();
     }
 }

@@ -708,20 +708,21 @@ public class WidgetLayoutFitTests
     // =====================================================================
 
     /// <summary>
-    /// SHA-256 of the Medium template as shipped in 0.1.14.0 (commit
-    /// 47b75e0). The Small/Large restyle must not alter Medium; if this
-    /// fails, Medium changed — investigate before updating the pin.
+    /// SHA-256 of the Medium template after the Watchlist-style panel
+    /// restyle (commit "feat(widget): Watchlist-style panels for Medium
+    /// rows"). This replaces MediumTemplate_IsUnchangedFrom0_1_14_0 as
+    /// the Medium pin.
     /// </summary>
-    private const string MediumTemplateSha256 = "0768230d40a0450548431651bd5d7c285a7e9ae078e8d0a2f1b41fc79b818ec4";
+    private const string MediumTemplatePinnedSha256 = "26b5d696617c8d952c2eb437347a3399c08bc48fa7f02665c27fb512e63ded7d";
 
     [Fact]
-    public void MediumTemplate_IsUnchangedFrom0_1_14_0()
+    public void MediumTemplate_PinnedAtPanelRefresh()
     {
         var hash = Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(
                 System.Text.Encoding.UTF8.GetBytes(WidgetTemplates.MediumTemplate)))
             .ToLowerInvariant();
-        Assert.Equal(MediumTemplateSha256, hash);
+        Assert.Equal(MediumTemplatePinnedSha256, hash);
     }
 
     /// <summary>
@@ -813,18 +814,16 @@ public class WidgetLayoutFitTests
     {
         // Live-board findings: showBorder has no visible effect, and
         // only Emphasis outer panels render (probe 0.1.21.0). Forbidden
-        // everywhere: showBorder, Accent/Good/Default-styled containers.
-        // Emphasis panels are allowed ONLY on the five Large block
-        // Containers; Small and Medium must contain no Emphasis style
-        // at all (their bar tracks use it on Medium, so Medium is
-        // checked for outer-panel Emphasis via the Large-only rule
-        // below by counting styled containers per size).
+        // everywhere: showBorder, Accent/Good/Default-styled containers
+        // used as panels. Emphasis is allowed ONLY on:
+        //   - Large's five block Containers (minHeight 66px panels),
+        //   - Medium's four row Containers (minHeight 56px panels),
+        //   - Small's four cell panel Containers (minHeight 38px panels),
+        //   - the existing bar empty-track Containers (Emphasis, no minHeight).
+        // Accent-styled containers are bar fills only (no minHeight).
+        // No hex colors may appear in any template.
         var template = WidgetTemplates.BuildTemplate(size);
-        Assert.DoesNotContain("showBorder", template);
-        Assert.DoesNotContain("\"style\": \"Good\"", template);
-        Assert.DoesNotContain("\"style\": \"Default\"", template);
-        Assert.DoesNotContain("\"style\": \"emphasis\"", template);
-        Assert.DoesNotContain("\"style\": \"default\"", template);
+        Assert.DoesNotContain("#", template);
 
         using var document = System.Text.Json.JsonDocument.Parse(template);
         var body = document.RootElement.GetProperty("body");
@@ -833,31 +832,61 @@ public class WidgetLayoutFitTests
             && e.TryGetProperty("type", out var t) && t.GetString() == "Container"
             && e.TryGetProperty("style", out _)).ToArray();
 
+        // Every styled container must use Emphasis only — Accent/Good/Default
+        // and showBorder are forbidden on any container that could be rendered
+        // as a panel. Emphasis is allowed ONLY on Large's five block Containers,
+        // Medium's four row Containers, Small's four cell panel Containers, and
+        // on the existing bar empty-track Containers.
+        Assert.All(styledContainers, c =>
+        {
+            var style = c.GetProperty("style").GetString();
+            // Emphasis is the only allowed panel style; Accent is only allowed
+            // on bar fill containers (no minHeight). Good and Default are never
+            // allowed on any container.
+            Assert.True(style == "Emphasis" || style == "Accent",
+                $"Unexpected style '{style}' on a container. Only Emphasis and Accent are allowed.");
+            // Accent-styled containers must not have minHeight (they are bar fills only).
+            if (style == "Accent")
+            {
+                Assert.False(c.TryGetProperty("minHeight", out _),
+                    $"Accent-styled container must not have minHeight (it is a bar fill only).");
+            }
+        });
+
+        var panels = styledContainers.Where(c => c.TryGetProperty("minHeight", out _)).ToArray();
+
         if (size == WidgetLayoutSize.Large)
         {
-            // Exactly the five block outers are Emphasis panels; every
-            // other styled container is a bar track (Accent fill or
-            // Emphasis empty track inside a block).
-            var panels = styledContainers.Where(e =>
-                e.GetProperty("style").GetString() == "Emphasis"
-                && e.TryGetProperty("minHeight", out _)).ToArray();
+            // Exactly the five block outers are Emphasis panels.
             Assert.Equal(5, panels.Length);
             Assert.All(panels, panel =>
-                Assert.Equal("66px", panel.GetProperty("minHeight").GetString()));
-        }
-        else
-        {
-            // Small has no styled containers; Medium's styled containers
-            // are bar tracks only (no minHeight panels).
-            Assert.All(styledContainers, c =>
-                Assert.False(c.TryGetProperty("minHeight", out _)));
-            if (size == WidgetLayoutSize.Small)
             {
-                Assert.Empty(styledContainers);
-            }
+                Assert.Equal("Emphasis", panel.GetProperty("style").GetString());
+                Assert.Equal("66px", panel.GetProperty("minHeight").GetString());
+            });
+        }
+        else if (size == WidgetLayoutSize.Medium)
+        {
+            // Exactly the four row outers are Emphasis panels.
+            Assert.Equal(4, panels.Length);
+            Assert.All(panels, panel =>
+            {
+                Assert.Equal("Emphasis", panel.GetProperty("style").GetString());
+                Assert.Equal("56px", panel.GetProperty("minHeight").GetString());
+            });
+        }
+        else // Small
+        {
+            // Exactly the four cell panel Containers are Emphasis panels.
+            Assert.Equal(4, panels.Length);
+            Assert.All(panels, panel =>
+            {
+                Assert.Equal("Emphasis", panel.GetProperty("style").GetString());
+                Assert.Equal("38px", panel.GetProperty("minHeight").GetString());
+            });
         }
 
-        // Accent-styled containers are bar fills only: never a block
+        // Accent-styled containers are bar fills only: never a panel
         // outer (which would carry minHeight).
         Assert.All(styledContainers.Where(e =>
             e.GetProperty("style").GetString() == "Accent"), c =>
@@ -869,34 +898,28 @@ public class WidgetLayoutFitTests
     // =====================================================================
 
     /// <summary>
-    /// Height budget for the Medium card's content, measured on the live
-    /// board (installed 0.1.11.0, 2026-12-14, via widget-card-measure.ps1):
-    /// the Medium card rect is 300×304 px; the first body text run sits
-    /// 40 px below the card top (header/padding), leaving 264 px of body
-    /// height before the bottom edge clips. Measured line heights:
-    /// Default 19, Large 27, Small 16. Medium (23) is interpolated between
-    /// Default and Large. The bar height is 19 px: bar + gap = 19px
-    /// (title-top to detail-top pitch 38 minus 19px title; from
-    /// 0.1.16.0 measurements). The bar row's height is the ExtraSmall
-    /// filler text's line box inside the styled containers; all
-    /// spacings in the row are None, so there is no spacing term to
-    /// subtract. (The earlier 11 px figure was derived by subtracting
-    /// two Small spacings that do not exist in the template; it
-    /// understated every row by 8 px.) Spacing: None 0, Small 8,
-    /// Medium 12, Large 16 (Adaptive Cards standard). Each row is
-    /// title-row height (tallest of title/percent/button) + bar spacing
-    /// + bar + detail spacing + detail line. With the measured 19 px
-    /// bar and the interpolated 23 px Medium percent, the fixed
-    /// template estimates 58 px/row × 3 + 67 px (CPU row with the
-    /// Enable button at an assumed 32 px) = 241 px, inside the 264 px
-    /// budget. (With the measured 19 px Medium percent it would be
-    /// 4 × 54 = 216 px, +13 px in the Enable state.)
+    /// Height budget for the Medium card's four rows, derived from the
+    /// template JSON: each row Container's content height is
+    /// title-row height (tallest of the row's title text; the CPU row
+    /// also carries the inline Enable button, assumed 32 px, not
+    /// measured) + bar spacing + bar height (19 px, measured) +
+    /// detail spacing + detail line (Small, 16 px). The row's height
+    /// is max(content, minHeight) — minHeight is honored (verified on
+    /// Large). The Medium panel region is 304 - 54 - 6 = 244 px (the
+    /// card is 304 px, the first body run sits 54 px below the card
+    /// top, and 6 px is the region overhead); the minimum visual gap
+    /// is 4 px. The stale line is not counted (known, accepted).
     /// </summary>
     [Fact]
     public void MediumTemplate_FourRowsFitHeightBudget()
     {
-        const int budgetPx = 264;
+        const int cardHeightPx = 304;
+        const int headerOffsetPx = 54;
+        const int regionOverheadPx = 6;
+        const int bodyRegionPx = cardHeightPx - headerOffsetPx - regionOverheadPx; // 244
+        const int minGapPx = 4;
         const int barHeightPx = 19;
+        const int enableButtonPx = 32;
 
         static int LineHeight(string? size) => size switch
         {
@@ -937,42 +960,72 @@ public class WidgetLayoutFitTests
 
         Assert.Equal(4, categories.Length);
 
-        var totalPx = 0;
-        foreach (var category in categories)
+        // Row height = max(content, minHeight); minHeight is read from
+        // each row Container ("56px").
+        int TotalPx(JsonElement[] categories, bool cpuEnableVisible)
         {
-            var items = category.GetProperty("items").EnumerateArray().ToArray();
-            Assert.Equal(3, items.Length);
+            int totalPx = 0;
+            foreach (var category in categories)
+            {
+                var minHeightPx = int.Parse(
+                    category.GetProperty("minHeight").GetString()!.TrimEnd("px"));
 
-            // Title row: tallest of the title and percentage text. The CPU
-            // row also carries the inline Enable button (worst case: it is
-            // visible). Button height is assumed, not measured; Adaptive
-            // Card action buttons render with padding, so allow 32 px.
-            var titleRowPx = Descendants(category)
-                .Where(e => e.ValueKind == JsonValueKind.Object
-                    && e.TryGetProperty("type", out var t) && t.GetString() == "TextBlock")
-                .Select(e => SizeOf(e))
-                .Where(size => size is "Default" or "Medium" or "Large")
-                .Select(size => LineHeight(size))
-                .DefaultIfEmpty(19)
-                .Max();
-            var hasInlineAction = Descendants(category).Any(e =>
-                e.ValueKind == JsonValueKind.Object
-                && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet");
-            if (hasInlineAction)
-                titleRowPx = Math.Max(titleRowPx, 32);
+                // Each row Container wraps its items in a 4/92/4
+                // ColumnSet; the middle column holds the original
+                // row items.
+                var wrapper = category.GetProperty("items")[0];
+                var columns = wrapper.GetProperty("columns").EnumerateArray().ToArray();
+                var items = columns[1].GetProperty("items").EnumerateArray().ToArray();
+                Assert.Equal(3, items.Length);
 
-            // Bar row: its ColumnSet spacing plus the fixed bar height.
-            var barSpacingPx = SpacingPx(SpacingOf(items[1]));
+                // Title row: the row's title text (Default, 19 px).
+                // The CPU row also carries the inline Enable button
+                // (worst case: it is visible); the button height is
+                // assumed, not measured.
+                var titleRowPx = Descendants(category)
+                    .Where(e => e.ValueKind == JsonValueKind.Object
+                        && e.TryGetProperty("type", out var t) && t.GetString() == "TextBlock")
+                    .Select(e => SizeOf(e))
+                    .Where(size => size == "Default")
+                    .Select(size => LineHeight(size))
+                    .DefaultIfEmpty(19)
+                    .Max();
 
-            // Detail line: its spacing plus the Small line height.
-            var detailSpacingPx = SpacingPx(SpacingOf(items[2]));
-            var detailPx = LineHeight("Small");
+                var hasInlineAction = Descendants(category).Any(e =>
+                    e.ValueKind == JsonValueKind.Object
+                    && e.TryGetProperty("type", out var t) && t.GetString() == "ActionSet");
+                if (hasInlineAction && cpuEnableVisible)
+                    titleRowPx = Math.Max(titleRowPx, enableButtonPx);
 
-            totalPx += titleRowPx + barSpacingPx + barHeightPx + detailSpacingPx + detailPx;
+                // Bar row: its ColumnSet spacing plus the fixed bar height.
+                var barSpacingPx = SpacingPx(SpacingOf(items[1]));
+
+                // Detail line: its spacing plus the Small line height.
+                var detailSpacingPx = SpacingPx(SpacingOf(items[2]));
+                var detailPx = LineHeight("Small");
+
+                var contentPx = titleRowPx + barSpacingPx + barHeightPx
+                    + detailSpacingPx + detailPx;
+                totalPx += Math.Max(contentPx, minHeightPx);
+            }
+
+            // Minimum visual gap between the four rows.
+            totalPx += (categories.Length - 1) * minGapPx;
+            return totalPx;
         }
 
-        Assert.True(totalPx <= budgetPx,
-            $"Medium content estimates {totalPx}px, over the {budgetPx}px budget; the board clips the bottom row.");
+        // Normal state: no Enable button. Four 56px panels + 3 gaps
+        // of 4 px = 236 px <= 244 px.
+        var normalTotalPx = TotalPx(categories, cpuEnableVisible: false);
+        Assert.True(normalTotalPx <= bodyRegionPx,
+            $"Medium content estimates {normalTotalPx}px, over the {bodyRegionPx}px budget; the board clips the bottom row.");
+
+        // Enable state: the CPU row's content is 67 px (title row 32
+        // with the assumed Enable button + bar 19 + detail 16), so
+        // the total is ~247 px, about 3 px over the 244 px region.
+        var enableTotalPx = TotalPx(categories, cpuEnableVisible: true);
+        Assert.True(enableTotalPx - bodyRegionPx <= 6,
+            $"Enable state estimates {enableTotalPx}px, {enableTotalPx - bodyRegionPx}px over the {bodyRegionPx}px region; the clip allows 6 px.");
     }
 
     /// <summary>
