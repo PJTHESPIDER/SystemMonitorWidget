@@ -30,7 +30,7 @@ dotnet test -c Release
 
 A plain `dotnet build` fails, because the self-contained WindowsAppSDK project requires a platform (`-p:Platform=x64`).
 
-SystemMonitor targets Windows 11 (build 22000 or later) and .NET 11 (`net11.0-windows10.0.26100.0`, minimum Windows version 10.0.22000.0). Key packages: Windows App SDK 2.7.2, LibreHardwareMonitorLib 0.9.6, and System.Management / System.Diagnostics.PerformanceCounter 11.0.1 (see [SystemMonitor.csproj](SystemMonitor/SystemMonitor.csproj)).
+Key packages: Windows App SDK 2.7.2, LibreHardwareMonitorLib 0.9.6, and System.Management / System.Diagnostics.PerformanceCounter 11.0.1 (see [SystemMonitor.csproj](SystemMonitor/SystemMonitor.csproj)).
 
 Package a test MSIX. The signing password comes from the `SYSTEMMONITOR_CERT_PASSWORD` environment variable, the `-CertPassword` parameter, or an interactive prompt; it is never stored in the repository:
 
@@ -57,7 +57,7 @@ To upgrade an installed package, close the running app first, then install with 
 
 ## PawnIO
 
-The PawnIO driver is needed for CPU temperature: MSR-based CPU temperature/clock readings typically require elevation (or the PawnIO driver); without them the sensors exist but report no value, shown as N/A.
+CPU temperature and clock readings use MSR access, which needs either elevation or the PawnIO driver. Without either, those sensors report N/A.
 
 The app downloads the official installer from the PawnIO.Setup 2.2.0 release:
 
@@ -102,7 +102,7 @@ See [CpuTemperatureHelperPathPolicy.cs](Services/CpuTemperatureHelperPathPolicy.
 
 ## Testing
 
-The suite has 1044 tests. Tests in the `OnlineRevocation` category need network access. The three PawnIO integration tests skip when the installer exe is absent.
+Tests in the `OnlineRevocation` category need network access. The three PawnIO integration tests skip when the installer exe is absent.
 
 ## Contributing
 
