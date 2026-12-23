@@ -412,6 +412,7 @@ build/pawnio_install/
 *.pfx
 *.p12
 *.snk
+certs/
 
 # Signing and publishing credentials.
 *.publishsettings
