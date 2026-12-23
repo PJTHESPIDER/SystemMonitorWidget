@@ -19,11 +19,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out repository
-        # actions/checkout v4 (major-version pin)
-        uses: actions/checkout@v4
+        # actions/checkout v7 (major-version pin)
+        uses: actions/checkout@v7
       - name: Set up .NET SDK
-        # actions/setup-dotnet v4 (major-version pin)
-        uses: actions/setup-dotnet@v4
+        # actions/setup-dotnet v6 (major-version pin)
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
           cache: true
@@ -38,7 +38,7 @@ jobs:
         run: dotnet test -c Release --no-build -p:Platform=x64 --filter "Category!=OnlineRevocation" --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: TestResults/
