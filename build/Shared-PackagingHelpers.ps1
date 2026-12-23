@@ -337,13 +337,13 @@ function Test-MsixRequiredEntries {
 }
 
 # ============================================================
-# INVOCATION RESULT HANDLING (shared by wrapper and fixtures)
+# INVOCATION RESULT HANDLING (shared by the packaging scripts and fixtures)
 # ============================================================
 function Invoke-AndCheckExitCode {
     <#
     .SYNOPSIS
         Invoke a script/command and check $LASTEXITCODE.
-        Mirrors Package-Alpha.ps1 control flow: try/catch around & $scriptPath, then check $LASTEXITCODE.
+        Runs the script block in a try/catch, then checks $LASTEXITCODE.
     .PARAMETER ScriptBlock
         ScriptBlock to invoke (e.g., { & $scriptPath }).
     .RETURNS
@@ -375,7 +375,7 @@ function Invoke-AndCheckExitCode {
 function Format-FailureStateReport {
     <#
     .SYNOPSIS
-        Format a failure state report matching Package-Alpha.ps1 Report-FailureState.
+        Format a failure state report for the packaging flow.
     .PARAMETER ErrorRecord
         The caught error record (ErrorRecord or Exception).
     .PARAMETER PackagingSuccess

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Validation fixtures for Package-Alpha.ps1 wrapper logic using shared helpers.
+    Validation fixtures for the shared packaging helpers.
     No real packaging, certificate operations, or filesystem changes outside temp.
 #>
 
@@ -12,7 +12,7 @@
 # ============================================================
 # TEST FIXTURES
 # ============================================================
-$testRoot = Join-Path $env:TEMP "PackageAlphaTest_$(New-Guid)"
+$testRoot = Join-Path $env:TEMP "SharedPackagingTest_$(New-Guid)"
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 
 $script:passed = 0
@@ -329,37 +329,6 @@ catch {
 }
 
 # ============================================================
-# TEST 3b: Real PFX Directory Ancestor Inspection (shared)
-# ============================================================
-Write-Host ""
-Write-Host "=== TEST 3b: Real PFX Directory Ancestor Inspection (shared) ==="
-
-$pfxDirReal = Join-Path $env:LOCALAPPDATA "SystemMonitor\certs\pfx-export"
-if (Test-Path $pfxDirReal -PathType Container) {
-    try {
-        Check-AncestorRedirection -StartPath $pfxDirReal
-        Assert-Test $true "Real PFX directory ancestor chain: no reparse points detected (shared)"
-        $current = $pfxDirReal
-        while ($current -and $current.Length -gt 3) {
-            $item = Get-Item $current -Force -ErrorAction SilentlyContinue
-            if ($item) {
-                $linkInfo = if ($item.LinkType) { " [REPARSE: $($item.LinkType) -> $($item.Target)]" } else { "" }
-                Write-Host "  $($item.FullName)$linkInfo"
-            }
-            $parent = Split-Path -Parent $current
-            if ($parent -eq $current) { break }
-            $current = $parent
-        }
-    }
-    catch {
-        Assert-Test $false "Real PFX directory ancestor chain: $($_.Exception.Message)"
-    }
-}
-else {
-    Write-Host "  SKIP: Real PFX directory not found at $pfxDirReal"
-}
-
-# ============================================================
 # TEST 4: ZIP Entry Handling (shared Test-MsixRequiredEntries)
 # ============================================================
 Write-Host ""
@@ -421,28 +390,28 @@ $global:LASTEXITCODE = 99; exit 0
 '@ | Set-Content $staleExitScript
 
 # Use shared Invoke-AndCheckExitCode
-function Invoke-WrapperStyle($scriptPath) {
+function Invoke-SharedStyle($scriptPath) {
     return Invoke-AndCheckExitCode -ScriptBlock { & $scriptPath }
 }
 
 # Success
-$result = Invoke-WrapperStyle $successScript
+$result = Invoke-SharedStyle $successScript
 Assert-Test ($result.Success -and $result.ExitCode -eq 0) "Successful script -> success (shared Invoke-AndCheckExitCode)"
 
 # Throw
-$result = Invoke-WrapperStyle $throwScript
+$result = Invoke-SharedStyle $throwScript
 Assert-Test (-not $result.Success -and $result.Error -like "*Script error*") "Throw -> failure with error (shared)"
 
 # Non-terminating error (Write-Error with exit 0)
-$result = Invoke-WrapperStyle $nonTermScript
+$result = Invoke-SharedStyle $nonTermScript
 Assert-Test ($result.Success -and $result.ExitCode -eq 0) "Non-terminating error + exit 0 -> success (shared, checks exit code only)"
 
 # Non-zero exit
-$result = Invoke-WrapperStyle $nonzeroScript
+$result = Invoke-SharedStyle $nonzeroScript
 Assert-Test (-not $result.Success -and $result.ExitCode -eq 42) "Non-zero exit -> failure (shared)"
 
 # Stale LASTEXITCODE (script exits 0 overwrites prior value)
-$result = Invoke-WrapperStyle $staleExitScript
+$result = Invoke-SharedStyle $staleExitScript
 Assert-Test ($result.Success -and $result.ExitCode -eq 0) "Stale LASTEXITCODE overwritten by script exit 0 -> success (shared)"
 
 # Ordinary success-stream output must not mix with the structured result.
@@ -455,7 +424,7 @@ Write-Output "line two"
 exit 0
 '@ | Set-Content $noisyScript
 
-$result = Invoke-WrapperStyle $noisyScript
+$result = Invoke-SharedStyle $noisyScript
 Assert-Test ($result -is [hashtable]) "Script output does not mix with result (result is a single hashtable)"
 Assert-Test ($result.Success -and $result.ExitCode -eq 0) "Script output does not contaminate exit code (Success=True, ExitCode=0)"
 
@@ -464,11 +433,11 @@ Assert-Test ($result.Success -and $result.ExitCode -eq 0) "Script output does no
 $global:LASTEXITCODE = 77
 $noExitScript = Join-Path $testRoot "noexit.ps1"
 "Write-Output 'no native exit'" | Set-Content $noExitScript
-$result = Invoke-WrapperStyle $noExitScript
+$result = Invoke-SharedStyle $noExitScript
 Assert-Test ($result.Success -and $result.ExitCode -eq 0) "Pre-existing LASTEXITCODE does not contaminate result (reset to 0)"
 
 # ============================================================
-# TEST 5b: Package-Alpha.ps1 Control Flow Validation (shared Invoke-AndCheckExitCode)
+# TEST 5b: Control Flow Validation (shared Invoke-AndCheckExitCode)
 # ============================================================
 Write-Host ""
 Write-Host "=== TEST 5b: Control Flow Validation (shared Invoke-AndCheckExitCode) ==="
@@ -577,77 +546,11 @@ Assert-Test ($report -match "Original packaging error") "Original error preserve
 Assert-Test ($report -match "Packaging step success: False") "Packaging status reported (shared)"
 Assert-Test ($report -match "Verification step success: False") "Verification status reported (shared)"
 
-# Package-Alpha.ps1 is an excluded, uncommitted wrapper. When it is absent
-# (for example in a clean checkout of the committed validation set), the
-# wrapper-specific assertions are skipped rather than failed, so this
-# script remains self-contained.
-$wrapperPath = Join-Path $PSScriptRoot "Package-Alpha.ps1"
-$wrapperPresent = Test-Path $wrapperPath -PathType Leaf
-
 # ============================================================
-# TEST 7: SecureString Description (static check against wrapper comment)
+# TEST 7: PfxExportPath validation (shared Resolve-PfxExportPath)
 # ============================================================
 Write-Host ""
-Write-Host "=== TEST 7: SecureString Description ==="
-
-if ($wrapperPresent) {
-    $content = Get-Content $wrapperPath -Raw
-    $descMatch = $content -match 'Read-Host -AsSecureString prevents console echo'
-    $plaintextMatch = $content -match 'plain text for.*signtool'
-    $noMitigationMatch = $content -match 'No mitigation in current script'
-
-    Assert-Test $descMatch "Describes masked input (wrapper comment)"
-    Assert-Test $plaintextMatch "Describes plaintext signtool (wrapper comment)"
-    Assert-Test $noMitigationMatch "Describes no mitigation (wrapper comment)"
-}
-else {
-    Write-Host "  SKIP: Package-Alpha.ps1 not present (excluded wrapper) - SecureString description checks skipped"
-}
-
-# ============================================================
-# TEST 8: Parser Check on Wrapper Script
-# ============================================================
-Write-Host ""
-Write-Host "=== TEST 8: PowerShell Parser Check ==="
-
-if ($wrapperPresent) {
-    try {
-        $ast = [System.Management.Automation.Language.Parser]::ParseInput($content, [ref]$null, [ref]$null)
-        if ($ast.Errors.Count -gt 0) {
-            Assert-Test $false "Parser errors: $($ast.Errors.Count)"
-            $ast.Errors | ForEach-Object { Write-Host "  Line $($_.Extent.StartLineNumber): $($_.Message)" }
-        }
-        else {
-            Assert-Test $true "Parser: no errors"
-        }
-    }
-    catch {
-        Assert-Test $false "Parser exception: $($_.Exception.Message)"
-    }
-}
-else {
-    Write-Host "  SKIP: Package-Alpha.ps1 not present (excluded wrapper) - parser check skipped"
-}
-
-# Check key patterns (shared function usage)
-if ($wrapperPresent) {
-    Assert-Test ($content -match '\$msixPath') "msixPath referenced"
-    Assert-Test ($content -match '\$originalManifestXml = \$xml\.OuterXml') "originalManifestXml captured"
-    Assert-Test ($content -match 'Compare-ManifestXml \$originalManifestXml') "shared Compare-ManifestXml used"
-    Assert-Test ($content -match 'Evaluate-PfxDirPolicy') "shared Evaluate-PfxDirPolicy used"
-    Assert-Test ($content -match 'Check-AncestorRedirection') "shared Check-AncestorRedirection used"
-    Assert-Test ($content -match 'Format-FailureStateReport') "shared Format-FailureStateReport used"
-    Assert-Test ($content -match 'Dispose-Resources') "Cleanup function defined"
-}
-else {
-    Write-Host "  SKIP: Package-Alpha.ps1 not present (excluded wrapper) - key pattern checks skipped"
-}
-
-# ============================================================
-# TEST 9: PfxExportPath validation (shared Resolve-PfxExportPath)
-# ============================================================
-Write-Host ""
-Write-Host "=== TEST 9: PfxExportPath validation (shared) ==="
+Write-Host "=== TEST 7: PfxExportPath validation (shared) ==="
 
 # Non-destructive boundary: a throwaway build dir under TEMP. No MSIX is
 # built, no key is exported, and no cleanup root is deleted.
