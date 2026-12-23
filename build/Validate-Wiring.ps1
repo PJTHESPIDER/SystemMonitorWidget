@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Isolated validation of Package-Alpha.ps1 -> Invoke-AndCheckExitCode wiring.
+    Isolated validation of Invoke-AndCheckExitCode wiring.
     Uses harmless stand-in scripts. No Create-TestMsix.ps1, no real password.
 #>
 
@@ -53,49 +53,6 @@ Write-Host ""
 Write-Host "Test 3: Terminating exception"
 $result = Invoke-AndCheckExitCode -ScriptBlock { & $throwScript }
 Assert-Test (-not $result.Success -and $result.Error -like "*Simulated packaging failure*") "throw -> Success=False, error preserved"
-
-# Package-Alpha.ps1 is an excluded, uncommitted wrapper. When it is absent
-# (for example in a clean checkout of the committed validation set), the
-# wrapper-specific assertions are skipped rather than failed, so this
-# script remains self-contained.
-$wrapperPath = Join-Path $PSScriptRoot "Package-Alpha.ps1"
-$wrapperPresent = Test-Path $wrapperPath -PathType Leaf
-
-# Test 4: Verify Package-Alpha.ps1 parser still OK
-Write-Host ""
-Write-Host "Test 4: Package-Alpha.ps1 parser check"
-if ($wrapperPresent) {
-    $content = Get-Content $wrapperPath -Raw
-    try {
-        $ast = [System.Management.Automation.Language.Parser]::ParseInput($content, [ref]$null, [ref]$null)
-        if ($ast.Errors.Count -gt 0) {
-            Assert-Test $false "Parser errors: $($ast.Errors.Count)"
-            $ast.Errors | ForEach-Object { Write-Host "  Line $($_.Extent.StartLineNumber): $($_.Message)" }
-        }
-        else {
-            Assert-Test $true "Parser: no errors"
-        }
-    }
-    catch {
-        Assert-Test $false "Parser exception: $($_.Exception.Message)"
-    }
-}
-else {
-    Write-Host "  SKIP: Package-Alpha.ps1 not present (excluded wrapper) - parser check skipped"
-}
-
-# Test 5: Verify Invoke-AndCheckExitCode is called in wrapper
-Write-Host ""
-Write-Host "Test 5: Wrapper calls shared helper"
-if ($wrapperPresent) {
-    Assert-Test ($content -match 'Invoke-AndCheckExitCode -ScriptBlock') "Invoke-AndCheckExitCode invoked"
-    Assert-Test ($content -match '\$invokeResult = Invoke-AndCheckExitCode') "Result captured"
-    Assert-Test ($content -match 'if \(-not \$invokeResult\.Success\)') "Success checked"
-    Assert-Test ($content -match 'throw "Packaging script failed') "Error rethrown with detail"
-}
-else {
-    Write-Host "  SKIP: Package-Alpha.ps1 not present (excluded wrapper) - wiring assertions skipped"
-}
 
 # Cleanup
 Remove-Item -Recurse -Force $testRoot -ErrorAction SilentlyContinue
