@@ -855,7 +855,7 @@ namespace System_Monitor.Services
         /// - WinVerifyTrust validates the primary Authenticode signature against
         ///   the OS trust policy. Only ERROR_SUCCESS is accepted.
         /// - After WinVerifyTrust success, the signer DN is extracted via
-        ///   X509Certificate2.CreateFromSignedFile (metadata read only) and
+        ///   LoadAuthenticodeSigner (metadata read only) and
         ///   compared to expectedSignerSubject. Whole-file SHA-256 pinning
         ///   (checked before signature verification) independently binds the
         ///   file bytes to a known artifact.
@@ -1018,7 +1018,7 @@ namespace System_Monitor.Services
         ///
         /// <para>
         /// <strong>Validated-signer binding limitation:</strong> When a file has
-        /// multiple Authenticode signatures, <c>X509Certificate2.CreateFromSignedFile</c>
+        /// multiple Authenticode signatures, <c>LoadAuthenticodeSigner</c>
         /// returns the first signer certificate in the PKCS#7 store. This is not
         /// guaranteed to be the same signature that WinVerifyTrust validated as
         /// the primary signature. However, the whole-file SHA-256 pinning
@@ -1080,17 +1080,25 @@ namespace System_Monitor.Services
             return chars.ToString().Trim();
         }
 
+        private static X509Certificate2 LoadAuthenticodeSigner(string path)
+        {
+            if (X509Certificate2.GetCertContentType(path) != X509ContentType.Authenticode)
+                throw new InvalidOperationException("File is not Authenticode-signed.");
+
+#pragma warning disable SYSLIB0057 // No loader exists for Authenticode signers
+            return new X509Certificate2(path);
+#pragma warning restore SYSLIB0057
+        }
+
         private static string GetSignerSubjectFromCert(string filePath)
         {
             try
             {
-                // CreateFromSignedFile extracts the embedded PKCS#7 signer
-                // certificate. This is a metadata read only — WinVerifyTrust
-                // has already validated the full chain and revocation status.
-                var certRaw = X509Certificate2.CreateFromSignedFile(filePath);
-                if (certRaw is null)
-                    return string.Empty;
-                var cert = new X509Certificate2(certRaw);
+                // LoadAuthenticodeSigner extracts the embedded PKCS#7 signer
+                // certificate after checking the content type. This is a
+                // metadata read only — WinVerifyTrust has already validated
+                // the full chain and revocation status.
+                using var cert = LoadAuthenticodeSigner(filePath);
                 // cert.Subject is the single-line DN form matching the
                 // pinned descriptor; SubjectName.Format(true) is multi-line
                 // with reversed component order and would never match.
