@@ -1,5 +1,7 @@
 ﻿# SystemMonitor
 
+[![CI](https://github.com/PJTHESPIDER/SystemMonitorWidget/actions/workflows/ci.yml/badge.svg)](https://github.com/PJTHESPIDER/SystemMonitorWidget/actions/workflows/ci.yml)
+
 SystemMonitor is a Windows 11 widget that displays live system metrics on the Widgets board. It is an active-development prototype, not an official release; its package identity and signing setup are for development use. The checked-in manifest holds a placeholder version; `Create-TestMsix.ps1 -PackageVersion` stamps the real version into the packaged manifest.
 
 <!-- TODO: Add screenshots of the widgets (Small, Medium, Large) here -->
