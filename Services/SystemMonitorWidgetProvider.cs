@@ -142,10 +142,6 @@ namespace System_Monitor.Services
                         EnsurePipelineStarted();
                     }
                 }
-                else
-                {
-                    EmptyWidgetListEvent.Set();
-                }
             }
             catch (Exception ex)
             {
@@ -163,52 +159,17 @@ namespace System_Monitor.Services
         /// <summary>
         /// Waits until the widget host is finished with this process.
         ///
-        /// <para>
-        /// The wait ends when the widget list is empty and stays empty for
-        /// the inactivity window. A widget pinned during the window
-        /// restarts it, so a live widget is never torn down: the previous
-        /// implementation returned on the timeout regardless, which stopped
-        /// the pipeline for a widget the host had just pinned.
-        /// </para>
-        ///
-        /// <para>
-        /// While widgets are registered, the wait continues for as long as
-        /// they exist. The unbounded wait in that branch is the plan's open
-        /// item #15; it is left as it is, because bounding it properly
-        /// means driving the process exit off the pipeline's drain
-        /// boundary, which is a larger change than this task allows.
-        /// </para>
+        /// The wait ends when the widget list is empty. When the list is
+        /// initially empty, the inactivity window starts when this method
+        /// begins waiting; adding a widget during that window keeps the
+        /// process alive until the last widget is deleted.
         /// </summary>
         public static void WaitForCompletion()
         {
-            while (true)
-            {
-                if (!RunningWidgets.IsEmpty)
-                {
-                    // Widgets are registered. Wait for the last one to be
-                    // deleted.
-                    EmptyWidgetListEvent.WaitOne(InactivityWindow);
-                    continue;
-                }
-
-                // The list is empty. Wait for the host either to disappear
-                // or to pin a widget.
-                if (EmptyWidgetListEvent.WaitOne(InactivityWindow))
-                {
-                    // The list went empty and was signalled: the host is
-                    // finished.
-                    return;
-                }
-
-                // The window elapsed with the list still empty. The host
-                // may have pinned a widget during the window, in which
-                // case the wait continues for that widget rather than
-                // tearing down a live pipeline.
-                if (!RunningWidgets.IsEmpty)
-                    continue;
-
-                return;
-            }
+            WidgetHostCompletionWaiter.Wait(
+                EmptyWidgetListEvent,
+                () => RunningWidgets.IsEmpty,
+                InactivityWindow);
         }
 
         public static ManualResetEvent GetEmptyWidgetListEvent() => EmptyWidgetListEvent;

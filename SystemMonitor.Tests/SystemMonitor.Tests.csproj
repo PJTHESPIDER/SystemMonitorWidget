@@ -133,6 +133,7 @@
     <Compile Include="../Services/IMetricsCollector.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/UpdatePipeline.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/WidgetRegistry.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../Services/WidgetHostCompletionWaiter.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/LibreHardwareMonitorSource.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/ITrustedDownloader.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../Services/IPawnIoInstaller.cs" Link="Services/%(Filename)%(Extension)" />
