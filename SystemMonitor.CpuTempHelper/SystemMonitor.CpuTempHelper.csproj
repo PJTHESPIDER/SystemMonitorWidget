@@ -19,6 +19,7 @@
     <Compile Include="..\Services\LhmSensorDiagnostics.cs" Link="Services\LhmSensorDiagnostics.cs" />
     <Compile Include="..\Services\GpuSelectionPolicy.cs" Link="Services\GpuSelectionPolicy.cs" />
     <Compile Include="..\Services\CpuTemperatureHelperProtocol.cs" Link="Services\CpuTemperatureHelperProtocol.cs" />
+    <Compile Include="..\Services\CpuTemperatureUnavailableSamplePolicy.cs" Link="Services\CpuTemperatureUnavailableSamplePolicy.cs" />
     <Compile Include="..\Services\CpuTemperatureHelperNative.cs" Link="Services\CpuTemperatureHelperNative.cs" />
   </ItemGroup>
 </Project>

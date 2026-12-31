@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Diagnostics;
+using System.Threading;
 using System.Threading.Tasks;
 using System_Monitor.Models;
 using System_Monitor.Services;
@@ -12,6 +14,55 @@ namespace SystemMonitor.Tests;
 public sealed class CpuTemperatureHelperProtocolTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void CompletionWaiter_InitiallyEmptyWaitsForTimeout()
+    {
+        using var emptyEvent = new ManualResetEvent(false);
+        var stopwatch = Stopwatch.StartNew();
+
+        WidgetHostCompletionWaiter.Wait(emptyEvent, () => true, TimeSpan.FromMilliseconds(120));
+
+        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(90), $"Returned after {stopwatch.Elapsed}.");
+    }
+
+    [Fact]
+    public async Task CompletionWaiter_SignaledWhileNonEmptyResetsAndKeepsWaiting()
+    {
+        using var emptyEvent = new ManualResetEvent(false);
+        using var nonEmptyObserved = new ManualResetEventSlim(false);
+        var isEmpty = 0;
+        emptyEvent.Set();
+
+        var wait = Task.Run(() => WidgetHostCompletionWaiter.Wait(
+            emptyEvent,
+            () =>
+            {
+                nonEmptyObserved.Set();
+                return Volatile.Read(ref isEmpty) != 0;
+            },
+            TimeSpan.FromSeconds(5)));
+
+        Assert.True(nonEmptyObserved.Wait(TimeSpan.FromSeconds(2)));
+        Assert.False(wait.IsCompleted);
+        Assert.False(emptyEvent.WaitOne(0));
+
+        Volatile.Write(ref isEmpty, 1);
+        emptyEvent.Set();
+        await wait.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
+    public void CompletionWaiter_LastWidgetRemovalAndSignalReturns()
+    {
+        using var emptyEvent = new ManualResetEvent(false);
+        var isEmpty = true;
+        emptyEvent.Set();
+
+        WidgetHostCompletionWaiter.Wait(emptyEvent, () => isEmpty, TimeSpan.FromSeconds(5));
+
+        Assert.False(emptyEvent.WaitOne(0));
+    }
 
     [Fact]
     public void RoundTrip_PreservesReadTimeAndValue()
