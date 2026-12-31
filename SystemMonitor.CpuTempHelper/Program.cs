@@ -11,6 +11,7 @@ using System.Security.Principal;
 
 internal static class Program
 {
+    private const int MaximumConsecutiveUnavailableSamples = 3;
     private static long _outSequence;
     private static long _inSequence;
 
@@ -122,6 +123,8 @@ internal static class Program
         Computer computer,
         CancellationToken sessionStop)
     {
+        var unavailableSamplePolicy = new CpuTemperatureUnavailableSamplePolicy(
+            MaximumConsecutiveUnavailableSamples);
         while (true)
         {
             sessionStop.ThrowIfCancellationRequested();
@@ -144,6 +147,7 @@ internal static class Program
             var reading = projection.Readings.FirstOrDefault(r => r.Metric == LhmSensorSelection.CpuTemperatureMetric)?.Measurement;
             if (reading?.Status == MeasurementStatus.Available && reading.Value is { } celsius && reading.Source is { } source)
             {
+                unavailableSamplePolicy.RecordAvailable();
                 var timestamp = reading.LastSuccessfulUpdate ?? DateTimeOffset.UtcNow;
                 var sensorName = source[(source.LastIndexOf(':') + 1)..];
                 await WriteMessageAsync(pipe, new CpuTemperatureHelperMessage(
@@ -151,9 +155,12 @@ internal static class Program
             }
             else
             {
-                await WriteMessageAsync(pipe, new CpuTemperatureHelperMessage(
-                    1, Interlocked.Increment(ref _outSequence), DateTimeOffset.UtcNow, null, "NoCpuTemperatureSensor", "error"), sessionStop).ConfigureAwait(false);
-                return 6;
+                if (unavailableSamplePolicy.RecordUnavailable())
+                {
+                    await WriteMessageAsync(pipe, new CpuTemperatureHelperMessage(
+                        1, Interlocked.Increment(ref _outSequence), DateTimeOffset.UtcNow, null, "NoCpuTemperatureSensor", "error"), sessionStop).ConfigureAwait(false);
+                    return 6;
+                }
             }
             await Task.Delay(TimeSpan.FromSeconds(2), sessionStop).ConfigureAwait(false);
         }
