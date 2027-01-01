@@ -251,18 +251,6 @@ namespace System_Monitor.Services
                                   "inlines": [
                                     {
                                       "type": "TextRun",
-                                      "text": "${cpuClockMedium}",
-                                      "size": "Small",
-                                      "isSubtle": true
-                                    },
-                                    {
-                                      "type": "TextRun",
-                                      "text": " · ",
-                                      "size": "Small",
-                                      "isSubtle": true
-                                    },
-                                    {
-                                      "type": "TextRun",
                                       "text": "${cpuTempMedium}",
                                       "size": "Small",
                                       "isSubtle": true,
@@ -281,6 +269,18 @@ namespace System_Monitor.Services
                                       "size": "Small",
                                       "color": "Attention",
                                       "$when": "${cpuTempAttentionMedium}"
+                                    },
+                                    {
+                                      "type": "TextRun",
+                                      "text": " · ",
+                                      "size": "Small",
+                                      "isSubtle": true
+                                    },
+                                    {
+                                      "type": "TextRun",
+                                      "text": "${cpuClockMedium}",
+                                      "size": "Small",
+                                      "isSubtle": true
                                     }
                                   ]
                                 },
@@ -753,7 +753,9 @@ namespace System_Monitor.Services
         /// CPU, GPU, Memory, Storage. Each row has the title in Body Strong
         /// style on the left, the main percentage right-aligned in a medium
         /// style, a thin usage bar below, and one caption-size subtle
-        /// detail line below the bar. Sizes and spacings are kept tight
+        /// detail line below the bar. CPU and GPU detail lines use the
+        /// Large template's two-column, labeled stat groups, while keeping
+        /// each section title above its bar. Sizes and spacings are kept tight
         /// (medium percents, no spacing above bars or detail lines) so all
         /// four rows fit the Medium board height; see the height-budget
         /// test in WidgetLayoutFitTests.
@@ -838,10 +840,11 @@ namespace System_Monitor.Services
                               "items": [
                                 {
                                   "type": "TextBlock",
-                                  "text": "CPU",
+                                  "text": "CPU — ${cpuModelMedium}",
                                   "weight": "Bolder",
                                   "size": "Default",
-                                  "spacing": "None"
+                                  "spacing": "None",
+                                  "wrap": false
                                 }
                               ]
                             },
@@ -946,53 +949,39 @@ namespace System_Monitor.Services
                           ]
                         },
                         {
-                          "type": "RichTextBlock",
+                          "type": "ColumnSet",
                           "spacing": "None",
-                          "inlines": [
+                          "columns": [
                             {
-                              "type": "TextRun",
-                              "text": "${cpuModelMedium}",
-                              "size": "Small",
-                              "isSubtle": true
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                {
+                                  "type": "RichTextBlock",
+                                  "spacing": "None",
+                                  "inlines": [
+                                    { "type": "TextRun", "text": "Temp ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${cpuTempAttentionMedium == false && cpuTempWarningMedium == false}" },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${cpuTempWarningMedium && cpuTempAttentionMedium == false}" },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${cpuTempAttentionMedium}" }
+                                  ]
+                                }
+                              ]
                             },
                             {
-                              "type": "TextRun",
-                              "text": " · ",
-                              "size": "Small",
-                              "isSubtle": true
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": "${cpuClockMedium}",
-                              "size": "Small",
-                              "isSubtle": true
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": " · ",
-                              "size": "Small",
-                              "isSubtle": true
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": "${cpuTempMedium}",
-                              "size": "Small",
-                              "isSubtle": true,
-                              "$when": "${cpuTempAttentionMedium == false && cpuTempWarningMedium == false}"
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": "${cpuTempMedium}",
-                              "size": "Small",
-                              "color": "Warning",
-                              "$when": "${cpuTempWarningMedium && cpuTempAttentionMedium == false}"
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": "${cpuTempMedium}",
-                              "size": "Small",
-                              "color": "Attention",
-                              "$when": "${cpuTempAttentionMedium}"
+                              "type": "Column",
+                              "width": "auto",
+                              "spacing": "Medium",
+                              "items": [
+                                {
+                                  "type": "RichTextBlock",
+                                  "spacing": "None",
+                                  "inlines": [
+                                    { "type": "TextRun", "text": "Clock ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${cpuClockMedium}", "size": "Small", "isSubtle": true }
+                                  ]
+                                }
+                              ]
                             }
                           ]
                         }
@@ -1060,10 +1049,11 @@ namespace System_Monitor.Services
                               "items": [
                                 {
                                   "type": "TextBlock",
-                                  "text": "GPU",
+                                  "text": "GPU — ${gpuModelMedium}",
                                   "weight": "Bolder",
                                   "size": "Default",
-                                  "spacing": "None"
+                                  "spacing": "None",
+                                  "wrap": false
                                 }
                               ]
                             },
@@ -1147,53 +1137,39 @@ namespace System_Monitor.Services
                           ]
                         },
                         {
-                          "type": "RichTextBlock",
+                          "type": "ColumnSet",
                           "spacing": "None",
-                          "inlines": [
+                          "columns": [
                             {
-                              "type": "TextRun",
-                              "text": "${gpuModelMedium}",
-                              "size": "Small",
-                              "isSubtle": true
+                              "type": "Column",
+                              "width": "stretch",
+                              "items": [
+                                {
+                                  "type": "RichTextBlock",
+                                  "spacing": "None",
+                                  "inlines": [
+                                    { "type": "TextRun", "text": "Temp ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${gpuTempAttentionMedium == false && gpuTempWarningMedium == false}" },
+                                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${gpuTempWarningMedium && gpuTempAttentionMedium == false}" },
+                                    { "type": "TextRun", "text": "${gpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${gpuTempAttentionMedium}" }
+                                  ]
+                                }
+                              ]
                             },
                             {
-                              "type": "TextRun",
-                              "text": " · ",
-                              "size": "Small",
-                              "isSubtle": true
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": "${gpuTempMedium}",
-                              "size": "Small",
-                              "isSubtle": true,
-                              "$when": "${gpuTempAttentionMedium == false && gpuTempWarningMedium == false}"
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": "${gpuTempMedium}",
-                              "size": "Small",
-                              "color": "Warning",
-                              "$when": "${gpuTempWarningMedium && gpuTempAttentionMedium == false}"
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": "${gpuTempMedium}",
-                              "size": "Small",
-                              "color": "Attention",
-                              "$when": "${gpuTempAttentionMedium}"
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": " · ",
-                              "size": "Small",
-                              "isSubtle": true
-                            },
-                            {
-                              "type": "TextRun",
-                              "text": "${gpuVramMedium}",
-                              "size": "Small",
-                              "isSubtle": true
+                              "type": "Column",
+                              "width": "auto",
+                              "spacing": "Medium",
+                              "items": [
+                                {
+                                  "type": "RichTextBlock",
+                                  "spacing": "None",
+                                  "inlines": [
+                                    { "type": "TextRun", "text": "${gpuVramLabel} ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${gpuVramMedium}", "size": "Small", "isSubtle": true }
+                                  ]
+                                }
+                              ]
                             }
                           ]
                         }
@@ -1687,8 +1663,10 @@ namespace System_Monitor.Services
                                   "type": "RichTextBlock",
                                   "spacing": "None",
                                   "inlines": [
-                                    { "type": "TextRun", "text": "Clock ", "size": "Small", "isSubtle": true },
-                                    { "type": "TextRun", "text": "${cpuClockMedium}", "size": "Small", "isSubtle": true }
+                                    { "type": "TextRun", "text": "Temp ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${cpuTempAttentionMedium == false && cpuTempWarningMedium == false}" },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${cpuTempWarningMedium && cpuTempAttentionMedium == false}" },
+                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${cpuTempAttentionMedium}" }
                                   ]
                                 }
                               ]
@@ -1702,10 +1680,8 @@ namespace System_Monitor.Services
                                   "type": "RichTextBlock",
                                   "spacing": "None",
                                   "inlines": [
-                                    { "type": "TextRun", "text": "Temp ", "size": "Small", "isSubtle": true },
-                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "isSubtle": true, "$when": "${cpuTempAttentionMedium == false && cpuTempWarningMedium == false}" },
-                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Warning", "$when": "${cpuTempWarningMedium && cpuTempAttentionMedium == false}" },
-                                    { "type": "TextRun", "text": "${cpuTempMedium}", "size": "Small", "color": "Attention", "$when": "${cpuTempAttentionMedium}" }
+                                    { "type": "TextRun", "text": "Clock ", "size": "Small", "isSubtle": true },
+                                    { "type": "TextRun", "text": "${cpuClockMedium}", "size": "Small", "isSubtle": true }
                                   ]
                                 }
                               ]

@@ -301,8 +301,8 @@ public class WidgetMediumRefreshTests
     {
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
 
-        var cpu = template.IndexOf("\"text\": \"CPU\"", StringComparison.Ordinal);
-        var gpu = template.IndexOf("\"text\": \"GPU\"", StringComparison.Ordinal);
+        var cpu = template.IndexOf("\"text\": \"CPU — ${cpuModelMedium}\"", StringComparison.Ordinal);
+        var gpu = template.IndexOf("\"text\": \"GPU — ${gpuModelMedium}\"", StringComparison.Ordinal);
         var memory = template.IndexOf("\"text\": \"Memory\"", StringComparison.Ordinal);
         var storage = template.IndexOf("\"text\": \"Storage\"", StringComparison.Ordinal);
 
@@ -318,7 +318,7 @@ public class WidgetMediumRefreshTests
         using var document = JsonDocument.Parse(template);
         var body = document.RootElement.GetProperty("body");
 
-        foreach (var title in new[] { "CPU", "GPU", "Memory", "Storage" })
+        foreach (var title in new[] { "CPU — ${cpuModelMedium}", "GPU — ${gpuModelMedium}", "Memory", "Storage" })
         {
             var element = Descendants(body).First(e =>
                 e.ValueKind == JsonValueKind.Object
@@ -326,6 +326,8 @@ public class WidgetMediumRefreshTests
                 && text.GetString() == title);
             Assert.Equal("Bolder", element.GetProperty("weight").GetString());
             Assert.Equal("Default", element.GetProperty("size").GetString());
+            if (title.StartsWith("CPU", StringComparison.Ordinal) || title.StartsWith("GPU", StringComparison.Ordinal))
+                Assert.False(element.GetProperty("wrap").GetBoolean());
         }
 
         foreach (var binding in new[]
@@ -350,16 +352,15 @@ public class WidgetMediumRefreshTests
     [Fact]
     public void MediumTemplate_AllFourTitlesShareIdenticalStyle()
     {
-        // The four row titles must be indistinguishable in style: same
-        // size, weight and spacing. (They already are; this guards drift.
-        // "Memory" only looks larger because it is a longer word than the
-        // CPU/GPU acronyms at the same font size.)
+        // The four row titles must keep the same style: size, weight and
+        // spacing. CPU/GPU model bindings stay inside their one-line title
+        // TextBlocks rather than introducing another detail row.
         var template = WidgetTemplates.BuildTemplate(WidgetLayoutSize.Medium);
 
         using var document = JsonDocument.Parse(template);
         var body = document.RootElement.GetProperty("body");
 
-        var titles = new[] { "CPU", "GPU", "Memory", "Storage" }
+        var titles = new[] { "CPU — ${cpuModelMedium}", "GPU — ${gpuModelMedium}", "Memory", "Storage" }
             .Select(title => Descendants(body).First(e =>
                 e.ValueKind == JsonValueKind.Object
                 && e.TryGetProperty("text", out var text)
@@ -580,7 +581,7 @@ public class WidgetMediumRefreshTests
             .ToArray();
         Assert.Equal(4, rows.Length);
 
-        var expectedTitles = new[] { "CPU", "GPU", "Memory", "Storage" };
+        var expectedTitles = new[] { "CPU — ${cpuModelMedium}", "GPU — ${gpuModelMedium}", "Memory", "Storage" };
         for (var i = 0; i < rows.Length; i++)
         {
             var row = rows[i];
@@ -695,7 +696,7 @@ public class WidgetMediumRefreshTests
 
         var usableWidthPx = cardWidthPx * contentFraction - columnSpacingPx;
 
-        var longestDetail = "4070 Ti Super · 100°C · 16.0 GB / 16.0 GB";
+        var longestDetail = "Temp 100°C  Dedicated 16.0 GB / 16.0 GB";
         var estimatedWidthPx = longestDetail.Length * pxPerChar;
 
         Assert.True(
