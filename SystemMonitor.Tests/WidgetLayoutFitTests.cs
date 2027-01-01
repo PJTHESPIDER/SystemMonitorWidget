@@ -809,11 +809,9 @@ public class WidgetLayoutFitTests
 
     /// <summary>
     /// SHA-256 of the Medium template after the Watchlist-style panel
-    /// restyle (commit "feat(widget): Watchlist-style panels for Medium
-    /// rows"). This replaces MediumTemplate_IsUnchangedFrom0_1_14_0 as
-    /// the Medium pin.
+    /// restyle and temperature-first CPU stat order.
     /// </summary>
-    private const string MediumTemplatePinnedSha256 = "eba416a20baf69764ac5f1d6d2edf900a3ef3e437a643e32539a993aaef49c61";
+    private const string MediumTemplatePinnedSha256 = "51c1e6bcd282c161420ab9ebcd8058b72bc86ee1f28f94e4418f08c8d554c4b7";
 
     [Fact]
     public void MediumTemplate_PinnedAtPanelRefresh()
@@ -826,11 +824,10 @@ public class WidgetLayoutFitTests
     }
 
     /// <summary>
-    /// SHA-256 of the Large template as it is at commit 6640e0e
-    /// ("feat(widget): Watchlist-style panels for Large blocks"). Large
-    /// must not change anywhere in this task; this test enforces that.
+    /// SHA-256 of the Large template after the CPU temperature-first
+    /// order change.
     /// </summary>
-    private const string LargeTemplateSha256 = "9c703515aa997b2f0b8bf4da38be67a2b4754dbf8bf1c9d4cdd8105970e33be2";
+    private const string LargeTemplateSha256 = "a2d34e9c01fd84d9f1be21eb3189f6c5633d58d21ba28379018ecb2781b3e6c7";
 
     [Fact]
     public void LargeTemplate_PinnedAtPanelRefresh()
