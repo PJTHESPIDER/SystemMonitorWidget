@@ -25,6 +25,7 @@ $ErrorActionPreference = 'Stop'
 function Fail([string]$msg) { Write-Error $msg; exit 1 }
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $scriptDir "MsixInstallHelpers.ps1")
 $outputDir = Join-Path $scriptDir $OutputFolder
 $msixPath = Join-Path $outputDir "SystemMonitor.msix"
 
@@ -62,6 +63,14 @@ if ([string]::IsNullOrWhiteSpace($msixVersion)) {
     Fail "Cannot determine version from $msixPath manifest."
 }
 
+# --- Signing-certificate trust guard (before touching the installed package) ---
+try {
+    $signingCertificate = Get-MsixSignerCertificate -PackagePath $msixPath
+}
+catch {
+    Fail "Cannot verify package signer in $msixPath`: $($_.Exception.Message)"
+}
+
 $installedBefore = Get-AppxPackage -Name $PackageName -ErrorAction SilentlyContinue
 $installedVersionText = if ($installedBefore) { $installedBefore.Version.ToString() } else { "(not installed)" }
 Write-Host "Installed version: $installedVersionText"
@@ -84,28 +93,17 @@ if ($installedBefore -and -not $AllowDowngrade) {
     }
 }
 
-# Remove the previous installation if there is one, so a reinstall does not
-# fail on a package that is already registered.
-$existing = Get-AppxPackage -Name $PackageName -ErrorAction SilentlyContinue
-if ($existing) {
-    Write-Host "Removing existing package: $($existing.PackageFullName)"
-    try {
-        Remove-AppxPackage -Package $existing.PackageFullName -ErrorAction Stop
-    }
-    catch {
-        Fail "Remove-AppxPackage failed: $($_.Exception.Message)"
-    }
-    Write-Host "Removed."
-}
-
-Write-Host "Installing $msixPath ..."
-# Add-AppxPackage is a cmdlet, not a native command, so it does not set
-# $LASTEXITCODE. The failure has to be caught, not polled for.
 try {
-    Add-AppxPackage -Path $msixPath -ErrorAction Stop
+    # The helper repeats the trust assertion immediately before removal so
+    # the behavior is testable and the safety ordering stays encapsulated.
+    # It is intentionally the first mutating AppX operation.
+    Write-Host "Installing $msixPath ..."
+    Invoke-MsixPackageReplacement -PackagePath $msixPath -PackageName $PackageName `
+        -SigningCertificate $signingCertificate -InstallCertPath (Join-Path $scriptDir "install-cert.ps1") `
+        -OutputFolder $OutputFolder
 }
 catch {
-    Fail "Add-AppxPackage failed: $($_.Exception.Message)"
+    Fail $_.Exception.Message
 }
 
 $installed = Get-AppxPackage -Name $PackageName -ErrorAction SilentlyContinue

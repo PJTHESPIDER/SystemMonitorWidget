@@ -51,6 +51,7 @@ Useful `Create-TestMsix.ps1` parameters:
 The interactive password prompt needs an interactive console; in a non-interactive shell, set `SYSTEMMONITOR_CERT_PASSWORD` instead. Outputs land in `build/msix-output/` (`SystemMonitor.msix`, `testcert.pfx`). The PFX contains the signing private key and is left in the output folder — delete it after installing. Then trust the test signer and install:
 
 ```powershell
+# Run this PowerShell session as Administrator; the certificate is trusted machine-wide.
 ./build/install-cert.ps1
 ./build/install-msix.ps1
 ```
