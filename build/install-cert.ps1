@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Exports the public certificate from the signing PFX and installs it into
-    the current user's Trusted People store, so Windows will trust packages
+    the local machine's Trusted People store, so Windows will trust packages
     signed with the test certificate.
 
 .DESCRIPTION
@@ -64,8 +64,8 @@ $certBytes = $certObj.Export([System.Security.Cryptography.X509Certificates.X509
 [System.IO.File]::WriteAllBytes($cerPath, $certBytes)
 Write-Host "Exported public certificate to: $cerPath"
 
-Write-Host "Installing to CurrentUser\TrustedPeople..."
-& certutil -user -addstore "TrustedPeople" $cerPath
+Write-Host "Installing to LocalMachine\TrustedPeople... (elevation required)"
+& certutil -addstore -f "TrustedPeople" $cerPath
 if ($LASTEXITCODE -ne 0) { Fail "certutil failed to install the certificate." }
 
-Write-Host "Done. The test certificate is trusted for the current user."
+Write-Host "Done. The test certificate is trusted machine-wide."

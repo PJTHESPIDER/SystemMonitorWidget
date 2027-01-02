@@ -245,7 +245,8 @@ the run.
 ## 5. Install
 
 ```powershell
-# Trust the test signer (only needed for a self-signed test package)
+# Trust the test signer (only needed for a self-signed test package).
+# Run this PowerShell session as Administrator; machine-wide trust requires elevation.
 ./build/install-cert.ps1
 
 # Install the package
@@ -253,10 +254,18 @@ the run.
 ```
 
 `install-cert.ps1` exports the public certificate from the PFX and adds it
-to `CurrentUser\TrustedPeople`. It does not need the private key, and it
-never writes one out. `install-msix.ps1` removes any existing
-`com.test.systemmonitor` package and installs the new one, so it is a
-clean reinstall.
+to `LocalMachine\TrustedPeople`. It needs an elevated PowerShell session,
+does not need the private key, and never writes one out. Before removing an
+existing package, `install-msix.ps1` checks that the MSIX signer is trusted
+on the machine: either its exact certificate is in
+`LocalMachine\TrustedPeople`, or its certificate chain validates for code
+signing using the machine trust context (roots trusted only by the current
+user do not count). Expired certificates and certificates whose EKU excludes
+code signing are rejected. If neither trust route applies, the script stops
+and prints the exact elevated `install-cert.ps1` command to fix trust; the
+existing package is left installed. After the trust check, the script
+removes any existing `com.test.systemmonitor` package and installs the new
+one, so it is a clean reinstall.
 
 To upgrade an installed package directly, close the running app first,
 then install with `Add-AppxPackage -Path <msix>`. Running it while the
